@@ -1,10 +1,11 @@
 # 🐱 SIZ - Maths is so overrated, trust the app
 
 <div align="center">
+  <img src="assets/images/logo.png" alt="Siz Logo" width="160" style="border-radius: 50%; border: 3px solid #ccc;" />
+</div>
 
-![Siz Logo](assets/images/logo.png)
 
-**The ultimate roommate companion app that makes living together actually fun! 🏠✨**
+**Your ultimate companion app that makes living fun & easy! 🏠✨**
 
 [![Flutter](https://img.shields.io/badge/Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Firebase](https://img.shields.io/badge/Firebase-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com/)
