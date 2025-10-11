@@ -1,7 +1,7 @@
 # 🐱 SIZ - Maths is so overrated, trust the app
 
 <div align="center">
-  <img src="assets/images/logo.png" alt="Siz Logo" width="160" style="border-radius: 50%; border: 3px solid #ccc;" />
+  <img src="assets/images/logowew.png" alt="Siz Logo" width="160" style="border-radius: 50%; border: 3px solid #ccc;" />
 </div>
 
 
