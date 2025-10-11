@@ -18,7 +18,7 @@
 
 ## 🎯 What is Siz?
 
-**Siz** is a beautifully designed Flutter app that transforms the chaos of roommate living into organized, stress-free harmony. No more awkward money conversations, forgotten chores, or "who ate my leftovers?" drama. Just pure, Gen Z-friendly roommate bliss! 
+**Siz** is a beautifully designed Flutter app that transforms the chaos of roommate living into organized, stress-free harmony. No more awkward money conversations or forgotten chores.
 
 ### ✨ Why Siz?
 
@@ -72,15 +72,16 @@
 
 ---
 
-## 📱 Screenshots
+## 💖 App Preview
 
 <div align="center">
 
-| Home Screen | Expenses | Todos | Room Setup |
-|-------------|----------|-------|-----------|
-| ![Home](screenshots/home.png) | ![Expenses](screenshots/expenses.png) | ![Todos](screenshots/todos.png) | ![Room](screenshots/room.png) |
+<img src="assets/images/layout.jpeg" width="550" style="border-radius:20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); margin: 10px 0;">
+
+<p><i>“App that maintains your asthetics”</i></p>
 
 </div>
+
 
 ---
 
