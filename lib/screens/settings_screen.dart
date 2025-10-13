@@ -507,3 +507,4 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 }
+

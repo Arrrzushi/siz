@@ -59,3 +59,4 @@ class AppConstants {
     'Clean slate! 🧹',
   ];
 }
+

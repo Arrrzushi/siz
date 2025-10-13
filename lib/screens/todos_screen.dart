@@ -157,3 +157,4 @@ class _TodosScreenState extends State<TodosScreen> with TickerProviderStateMixin
       .scale(begin: const Offset(0.8, 0.8), end: const Offset(1.0, 1.0));
   }
 }
+
