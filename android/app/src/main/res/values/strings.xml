@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Siz</string>
-    <string name="widget_description">View your pending todos at a glance</string>
+    <string name="app_name">SIZ</string>
+    <string name="widget_description">Your fridge door: what you owe and the next chores</string>
+    <string name="widget_empty">Open SIZ to fill the fridge</string>
+    <string name="widget_settle">Settle up</string>
 </resources>
-

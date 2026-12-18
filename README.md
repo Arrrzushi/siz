@@ -1,313 +1,118 @@
-# 🐱 SIZ - Maths is so overrated, trust the app
+# SIZ
 
-<div align="center">
-  <img src="assets/images/logowew.png" alt="Siz Logo" width="160" style="border-radius: 50%; border: 3px solid #ccc;" />
-</div>
+The fridge door your flat shares: split bills, take turns with chores and keep one shopping list.
 
+<img src="docs/fridge.png" width="340" alt="A pistachio green fridge door with the name Shanti in letter magnets, three till receipts, a note saying what you are owed, and chore magnets">
 
-**Your ultimate companion app that makes living fun & easy! 🏠✨**
+Math is overrated. Trust the app.
 
-[![Flutter](https://img.shields.io/badge/Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev/)
-[![Firebase](https://img.shields.io/badge/Firebase-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com/)
-[![Android](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com/)
-[![Dart](https://img.shields.io/badge/Dart-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev/)
+## What it does
 
-</div>
+- **Bills** go up as till receipts on magnets. Split them equally, by exact amounts, by percent or by shares. Drag them around, tap one to read it.
+- **Settling up** tears your stub off the receipt. The stub falls, the bill is paid, and you can put it back if you tore too soon.
+- **Settle up** works out the fewest payments that clear every debt in the flat. With a UPI ID saved, it opens your bank app with the amount filled in. UPI does not report back, so SIZ asks you to confirm and never marks a payment as paid by itself.
+- **Chores** are magnets you flip when they are done. The next turn goes to whoever has put in the least effort lately, not just the next name on a list.
+- **Shopping** is inside. Pull the handle, and the light comes on.
+- **An orderly list** of the same bills, chores and shopping, with search and filters, for when there are sixty receipts and you need one.
+- **An Android home screen widget**, drawn natively in Kotlin as a smaller version of your own fridge.
 
----
+A flat holds up to eight people. Amounts are in rupees by default, with Indian digit grouping, and six other currencies are available.
 
-## 🎯 What is Siz?
+## How the interesting part works
 
-**Siz** is a beautifully designed Flutter app that transforms the chaos of roommate living into organized, stress-free harmony. No more awkward money conversations or forgotten chores.
+### Paper and magnets
 
-### ✨ Why Siz?
+Each receipt is drawn once to a texture, then stretched over a mesh of 20 rows that hangs from its magnet. While you drag it, the sheet is a damped pendulum: the pin follows your finger through a spring, the paper swings from it, and a second spring bends the lower end so it trails behind. The bottom edge curls off the door, and the shading and shadow come from that same curve. Nothing is a recorded animation, so you can catch a receipt halfway through a swing.
 
-- 🧮 **Maths is overrated** - We handle all the calculations for you
-- 🎨 **Gen Z aesthetic** - Cute, modern, and Instagram-worthy
-- 🏠 **Roommate harmony** - Split expenses, share tasks, live peacefully
-- 📱 **Home screen widgets** - Quick access to your todos
-- 🔥 **Real-time sync** - Everything updates instantly across devices
+Tearing cuts the mesh at the perforation. The tear runs across as you pull, the torn edge is generated per bill, and the stub falls under gravity.
 
----
+Physics stops as soon as everything is at rest, so a still fridge costs nothing. With reduced motion switched on, things move straight to where they are going.
 
-## 🚀 Features
+<img src="docs/tear.png" width="340" alt="A grocery receipt being torn along its perforation, with the stub coming away">
 
-### 💰 Smart Expense Management
-- **Automatic calculations** - No more mental math or calculator apps
-- **Split expenses** - Fair and transparent cost sharing
-- **Payment tracking** - Mark expenses as paid with visual indicators
-- **Category organization** - Food, utilities, rent, and more
-- **Balance summaries** - See who owes what at a glance
+The code is in `lib/fridge`.
 
-### ✅ Collaborative Todo Lists
-- **Shared tasks** - Assign to yourself, roommate, or both
-- **Priority levels** - High, medium, low priority organization
-- **Due dates** - Never miss important deadlines
-- **Status tracking** - Pending, in progress, completed
-- **Home screen widget** - Quick access without opening the app
+### Money
 
-### 🏠 Room Management
-- **Easy room creation** - Set up your shared space in seconds
-- **QR code invites** - Share your room with a simple scan
-- **Invite codes** - Alternative sharing method
-- **Real-time updates** - Changes sync instantly
+Everything is counted in whole paise. There are no doubles in the bill engine. If a bill does not divide evenly, the spare paise go to the largest remainders, and ties rotate from bill to bill so the same person is not always a paisa worse off.
 
-### 🎨 Beautiful Design
-- **Custom fonts** - Moliga DEMO for that unique aesthetic
-- **Lime/neon green theme** - Modern and vibrant
-- **Circular avatars** - Choose from 9 cute avatar options
-- **Custom photos** - Upload your own profile pictures
-- **Smooth animations** - Delightful user experience
+Fewest payments is a harder problem than it looks. Paying the biggest debt to the biggest creditor is quick but can need more transfers than necessary. SIZ looks for the largest number of groups that cancel out among themselves, because each such group saves one payment. With eight people that is at most 256 subsets, so it is solved exactly. Above twelve open balances it falls back to the quick method.
 
----
+The code is in `lib/engine`, in plain Dart with no Flutter imports.
 
-## 🛠️ Tech Stack
+<img src="docs/open.png" width="340" alt="The fridge door open on a lit shopping list, with bought food on the shelves and dashed outlines for what is missing">
 
-- **Frontend**: Flutter 3.x with Dart
-- **Backend**: Firebase (Firestore, Authentication, Storage)
-- **State Management**: Provider pattern
-- **UI/UX**: Custom design system with animations
-- **Platform**: Android (with home screen widgets)
-- **Real-time**: Cloud Firestore listeners
+![The laptop layout, with the fridge on the left and the same bills as a list on the right](docs/laptop.png)
 
----
+## Run it
 
-## 💖 App Preview
+You need Flutter 3.38 or newer.
 
-<div align="center">
-
-<img src="assets/images/layout.jpeg" width="550" style="border-radius:20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); margin: 10px 0;">
-
-<p><i>“App that maintains your asthetics”</i></p>
-
-</div>
-
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Flutter SDK (3.0 or higher)
-- Android Studio / VS Code
-- Firebase project setup
-- Android device or emulator
-
-### Installation
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/Arrrzushi/siz.git
-   cd siz
-   ```
-
-2. **Install dependencies**
-   ```bash
-   flutter pub get
-   ```
-
-3. **Firebase Setup**
-   - Create a Firebase project
-   - Enable Authentication (Email/Password, Anonymous)
-   - Enable Firestore Database
-   - Enable Storage
-   - Download `google-services.json` and place in `android/app/`
-
-4. **Configure Firestore Rules**
-   ```bash
-   firebase deploy --only firestore:rules
-   ```
-
-5. **Run the app**
-   ```bash
-   flutter run
-   ```
-
----
-
-## 🔧 Development Workflow
-
-### 🏗️ Project Structure
-
-```
-lib/
-├── main.dart                 # App entry point
-├── models/                   # Data models
-│   ├── expense.dart
-│   ├── todo.dart
-│   └── user.dart
-├── providers/                # State management
-│   ├── app_provider.dart
-│   ├── expense_provider.dart
-│   ├── theme_provider.dart
-│   └── todo_provider.dart
-├── screens/                  # UI screens
-│   ├── home_screen.dart
-│   ├── expenses_screen.dart
-│   ├── todos_screen.dart
-│   └── ...
-├── services/                 # Business logic
-│   ├── firebase_service.dart
-│   ├── invite_service.dart
-│   └── widget_service.dart
-├── widgets/                  # Reusable components
-│   ├── todo_item.dart
-│   ├── expense_item.dart
-│   └── ...
-└── utils/                    # Utilities
-    ├── constants.dart
-    └── animations.dart
+```sh
+flutter pub get
+flutter run
 ```
 
-### 🔄 Development Process
+That is the whole setup. By default the flat is stored on your device and nothing leaves it. To look around first, choose "Look round a sample flat" on the first screen, or add `?sample` to the address on the web. The people in it are made up.
 
-1. **Feature Development**
-   ```bash
-   # Create feature branch
-   git checkout -b feature/awesome-feature
-   
-   # Make changes
-   # Test thoroughly
-   
-   # Commit changes
-   git add .
-   git commit -m "feat: add awesome feature"
-   
-   # Push and create PR
-   git push origin feature/awesome-feature
-   ```
+For the web, with fonts and the renderer served from your own build:
 
-2. **Testing**
-   ```bash
-   # Run tests
-   flutter test
-   
-   # Run integration tests
-   flutter drive --target=test_driver/app.dart
-   ```
-
-3. **Building**
-   ```bash
-   # Debug build
-   flutter build apk --debug
-   
-   # Release build
-   flutter build apk --release
-   ```
-
-### 🎨 Design System
-
-- **Colors**: Lime green (#C8FF00), white, black
-- **Typography**: Moliga DEMO font
-- **Components**: Circular avatars, minimal cards
-- **Animations**: Smooth transitions and micro-interactions
-
----
-
-## 🔥 Firebase Configuration
-
-### Firestore Rules
-
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Users can read/write their own data
-    match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-    
-    // Room members can access room data
-    match /rooms/{roomId} {
-      allow read, write: if request.auth != null && 
-        request.auth.uid in resource.data.memberIds;
-    }
-    
-    // Expenses and todos follow room access rules
-    match /expenses/{expenseId} {
-      allow read, write: if request.auth != null && 
-        request.auth.uid in get(/databases/$(database)/documents/rooms/$(resource.data.roomId)).data.memberIds;
-    }
-  }
-}
+```sh
+flutter build web --release --no-web-resources-cdn
 ```
 
-### Authentication Setup
+For an Android debug build:
 
-1. Enable Email/Password authentication
-2. Enable Anonymous authentication
-3. Configure sign-in methods in Firebase Console
+```sh
+flutter build apk --debug
+```
 
----
+## Sharing a flat needs your own Firebase project
 
-## 📱 Android Widget
+Several phones can share one fridge live through Firestore. Invites, by code or QR, only work in this mode.
 
-Siz includes a beautiful home screen widget that shows:
-- Todo count and status
-- Quick access to the app
-- Real-time updates
+1. Create a Firebase project, turn on anonymous sign-in and create a Firestore database.
+2. Publish the rules with `firebase deploy --only firestore:rules --project your-project-id`.
+3. Pass the project settings when you build:
 
-### Widget Features
+```sh
+flutter run \
+  --dart-define=BACKEND=firebase \
+  --dart-define=FIREBASE_API_KEY=... \
+  --dart-define=FIREBASE_APP_ID=... \
+  --dart-define=FIREBASE_PROJECT_ID=... \
+  --dart-define=FIREBASE_SENDER_ID=...
+```
 
-- **Compact design** - Fits perfectly on home screen
-- **Live data** - Shows current todo count
-- **Tap to open** - Direct access to the app
-- **Auto-updates** - Refreshes when data changes
+No keys are stored in this repository.
 
----
+`firestore.rules` keeps a flat private to the people in it. An invite can only be made by someone who lives there, lasts three days, cannot be listed or edited, and lets a newcomer add themselves and nobody else.
 
-## 🤝 Contributing
+## Tests
 
-We love contributions! Here's how you can help:
+```sh
+flutter test
+```
 
-1. **Fork the repository**
-2. **Create a feature branch** (`git checkout -b feature/amazing-feature`)
-3. **Commit your changes** (`git commit -m 'Add amazing feature'`)
-4. **Push to the branch** (`git push origin feature/amazing-feature`)
-5. **Open a Pull Request**
+This covers the splitting, settling and rota logic, the store, and the main screens at phone, large text and laptop sizes.
 
-### Development Guidelines
+The Firestore rules are tested against the local emulator, which needs Java 21 or newer. It never touches a real project:
 
-- Follow Flutter/Dart style guidelines
-- Write meaningful commit messages
-- Add tests for new features
-- Update documentation
-- Keep the design consistent
+```sh
+firebase emulators:exec --only firestore --project demo-siz \
+  "node --test test/rules/rules.test.mjs"
+```
 
----
+## Where things are
 
-## 📄 License
+- `lib/engine` has the money, splitting, settle up, chore rota, UPI and invite code logic.
+- `lib/data` has the repository interface, the on-device version, the Firebase version and the sample flat.
+- `lib/state` has `FlatStore`, the one thing the screens talk to, handed down with Provider.
+- `lib/fridge` has the door, the paper and magnet physics, the tear, the shelves inside and all the drawings.
+- `lib/screens` and `lib/widgets` have the plainer pages and the controls they share.
+- `android/app/src/main/kotlin` has the home screen widget.
+- `tool/make_icons.dart` draws the app icons from the same cat as the app.
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+## Licence
 
----
-
-## 🙏 Acknowledgments
-
-- **Flutter team** for the amazing framework
-- **Firebase** for the backend services
-- **Gen Z** for the aesthetic inspiration
-- **Roommates everywhere** for the real-world testing
-
----
-
-## 📞 Support
-
-Having issues? We're here to help!
-
-- 🐛 **Bug Reports**: [Open an issue](https://github.com/Arrrzushi/siz/issues)
-- 💡 **Feature Requests**: [Start a discussion](https://github.com/Arrrzushi/siz/discussions)
-- 💬 **Questions**: [Join our community](https://github.com/Arrrzushi/siz/discussions)
-
----
-
-<div align="center">
-
-**Made with ❤️ for roommates who deserve better**
-
-[![GitHub stars](https://img.shields.io/github/stars/Arrrzushi/siz?style=social)](https://github.com/Arrrzushi/siz/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/Arrrzushi/siz?style=social)](https://github.com/Arrrzushi/siz/network/members)
-[![GitHub issues](https://img.shields.io/github/issues/Arrrzushi/siz)](https://github.com/Arrrzushi/siz/issues)
-
-</div>
+MIT. The fonts are Bagel Fat One, Anek Latin, Anek Devanagari, Kalam and VT323, each under the SIL Open Font License, with the licence texts in `assets/fonts`.

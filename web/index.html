@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="The fridge door your flat shares: bills, chores and the shopping list in one place.">
+  <meta name="theme-color" content="#262D5E">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SIZ">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <title>SIZ, the fridge door your flat shares</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { height: 100%; margin: 0; background: #EEF5E4; }
+    #wait {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      font: 600 17px/1.4 system-ui, sans-serif; color: #1F2766;
+    }
+    #wait img { display: block; width: 128px; height: 128px; margin: 0 auto 14px; border-radius: 50%; }
+  </style>
+</head>
+<body>
+  <div id="wait" role="status"><div><img src="icons/Icon-192.png" alt=""><span>Opening the kitchen</span></div></div>
+  <noscript>SIZ needs JavaScript to run in a browser.</noscript>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      document.getElementById('wait').remove();
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

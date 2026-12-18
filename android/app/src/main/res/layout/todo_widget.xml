@@ -1,40 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_container"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/widget_background"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:layout_height="match_parent">
 
-    <TextView
-        android:id="@+id/widget_title"
+    <ImageView
+        android:id="@+id/widget_door"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Siz Todos"
-        android:textColor="#000000"
-        android:textSize="16sp"
-        android:textStyle="bold"
-        android:gravity="center" />
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_empty"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_preview" />
 
-    <TextView
-        android:id="@+id/widget_count"
+    <!-- Tapping the note goes to settle up. The rest opens the fridge. -->
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="No todos"
-        android:textColor="#666666"
-        android:textSize="14sp"
-        android:gravity="center" />
+        android:layout_height="match_parent"
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:weightSum="100">
 
-    <TextView
-        android:id="@+id/widget_subtitle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Add your first todo"
-        android:textColor="#999999"
-        android:textSize="12sp"
-        android:gravity="center" />
-
-</LinearLayout>
+        <FrameLayout
+            android:id="@+id/widget_note"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="36"
+            android:contentDescription="@string/widget_settle" />
+    </LinearLayout>
+</FrameLayout>
