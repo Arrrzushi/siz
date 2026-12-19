@@ -228,6 +228,7 @@ class FirebaseRepository implements FlatRepository {
     final fields = <String, Object?>{
       if (next.name != old.name) 'name': next.name,
       if (next.enamel != old.enamel) 'enamel': next.enamel,
+      if (next.finish != old.finish) 'finish': next.finish,
       if (next.currency != old.currency) 'currency': next.currency.code,
       for (final m in next.everyone)
         if (was[m.id]?.toString() != m.toJson().toString()) 'members.${m.id}': m.toJson(),

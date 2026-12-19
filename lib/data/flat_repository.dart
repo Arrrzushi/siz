@@ -1,7 +1,7 @@
 import '../models/models.dart';
 
 /// The collections that hang off a flat. Names double as Firestore paths.
-enum Box { bills, payments, chores, effort, shopping, door }
+enum Box { bills, payments, chores, effort, shopping, repeats, pins, door }
 
 /// One write. A list of these is applied together or not at all.
 sealed class Change {

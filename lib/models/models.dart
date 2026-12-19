@@ -1,5 +1,6 @@
 import '../engine/chore_rota.dart';
 import '../engine/money.dart';
+import '../engine/quick_add.dart' show Every;
 import '../engine/settle_up.dart';
 import '../engine/split.dart';
 
@@ -89,6 +90,7 @@ class Flat {
     required this.enamel,
     required this.currency,
     required this.everyone,
+    this.finish = 'gloss',
     this.sample = false,
   });
 
@@ -97,6 +99,9 @@ class Flat {
 
   /// Name of an entry in `Enamel`.
   final String enamel;
+
+  /// Name of an entry in `Finish`.
+  final String finish;
   final Currency currency;
 
   /// Includes people who have moved out. See [mates].
@@ -116,12 +121,14 @@ class Flat {
   Flat copyWith({
     String? name,
     String? enamel,
+    String? finish,
     Currency? currency,
     List<Flatmate>? everyone,
   }) => Flat(
     id: id,
     name: name ?? this.name,
     enamel: enamel ?? this.enamel,
+    finish: finish ?? this.finish,
     currency: currency ?? this.currency,
     everyone: everyone ?? this.everyone,
     sample: sample,
@@ -131,6 +138,7 @@ class Flat {
     'id': id,
     'name': name,
     'enamel': enamel,
+    'finish': finish,
     'currency': currency.code,
     'sample': sample,
     'members': {for (final m in everyone) m.id: m.toJson()},
@@ -153,6 +161,7 @@ class Flat {
       id: j['id'] as String,
       name: j['name'] as String,
       enamel: j['enamel'] as String? ?? 'pistachio',
+      finish: j['finish'] as String? ?? 'gloss',
       currency: Currency.fromCode(j['currency'] as String?),
       sample: j['sample'] as bool? ?? false,
       everyone: [for (final id in order) members[id]!],
@@ -173,6 +182,8 @@ class Bill {
     this.values = const {},
     this.cleared = const {},
     this.note = '',
+    this.items = const [],
+    this.repeatOf,
   });
 
   final String id;
@@ -191,6 +202,12 @@ class Bill {
   /// Person to the payment that cleared their share.
   final Map<String, String> cleared;
   final String note;
+
+  /// What was bought, when the bill came from the shopping list.
+  final List<String> items;
+
+  /// The [Repeat] that put this up.
+  final String? repeatOf;
   final DateTime createdAt;
 
   bool isCleared(String id) =>
@@ -216,6 +233,8 @@ class Bill {
     shares: shares,
     cleared: cleared ?? this.cleared,
     note: note,
+    items: items,
+    repeatOf: repeatOf,
     createdAt: createdAt,
   );
 
@@ -230,6 +249,8 @@ class Bill {
     'shares': shares,
     'cleared': cleared,
     'note': note,
+    'items': items,
+    'repeatOf': repeatOf,
     'createdAt': createdAt.toIso8601String(),
   };
 
@@ -244,6 +265,8 @@ class Bill {
     shares: _ints(j['shares']),
     cleared: Map<String, String>.from(j['cleared'] as Map? ?? const {}),
     note: j['note'] as String? ?? '',
+    items: List<String>.from(j['items'] as List? ?? const []),
+    repeatOf: j['repeatOf'] as String?,
     createdAt: _date(j['createdAt']),
   );
 }
@@ -441,6 +464,156 @@ class ShoppingItem {
   );
 }
 
+/// A bill that comes round by itself.
+class Repeat {
+  const Repeat({
+    required this.id,
+    required this.title,
+    required this.amount,
+    required this.paidBy,
+    required this.people,
+    required this.mode,
+    required this.values,
+    required this.every,
+    required this.day,
+    required this.next,
+    this.note = '',
+    this.ask = false,
+  });
+
+  final String id;
+  final String title;
+
+  /// Last time's amount when [ask] is set.
+  final int amount;
+  final String paidBy;
+  final List<String> people;
+  final SplitMode mode;
+  final Map<String, int> values;
+  final Every every;
+
+  /// Day of the month it belongs on, remembered through short months.
+  final int day;
+  final DateTime next;
+  final String note;
+
+  /// The amount is different each time, so a slip goes up asking for it.
+  final bool ask;
+
+  Repeat copyWith({DateTime? next, bool? ask, int? amount}) => Repeat(
+    id: id,
+    title: title,
+    amount: amount ?? this.amount,
+    paidBy: paidBy,
+    people: people,
+    mode: mode,
+    values: values,
+    every: every,
+    day: day,
+    next: next ?? this.next,
+    note: note,
+    ask: ask ?? this.ask,
+  );
+
+  Json toJson() => {
+    'id': id,
+    'title': title,
+    'amount': amount,
+    'paidBy': paidBy,
+    'people': people,
+    'mode': mode.name,
+    'values': values,
+    'every': every.name,
+    'day': day,
+    'next': next.toIso8601String(),
+    'note': note,
+    'ask': ask,
+  };
+
+  factory Repeat.fromJson(Json j) => Repeat(
+    id: j['id'] as String,
+    title: j['title'] as String,
+    amount: (j['amount'] as num).toInt(),
+    paidBy: j['paidBy'] as String,
+    people: List<String>.from(j['people'] as List),
+    mode: SplitMode.fromName(j['mode'] as String?),
+    values: _ints(j['values']),
+    every: Every.fromName(j['every'] as String?) ?? Every.month,
+    day: (j['day'] as num).toInt(),
+    next: _date(j['next']),
+    note: j['note'] as String? ?? '',
+    ask: j['ask'] as bool? ?? false,
+  );
+}
+
+enum PinKind { note, sticker, letter }
+
+/// Something on the door that is only there because someone wanted it there.
+class Pin {
+  const Pin({
+    required this.id,
+    required this.kind,
+    required this.by,
+    required this.at,
+    this.text = '',
+    this.art = '',
+    this.tint = 0,
+    this.to,
+  });
+  final String id;
+  final PinKind kind;
+  final String by;
+  final DateTime at;
+
+  /// What the note says, or the letter on the magnet.
+  final String text;
+
+  /// Key into the sticker drawings.
+  final String art;
+
+  /// Note paper or magnet plastic.
+  final int tint;
+
+  /// The flatmate a note is for, or null for everyone.
+  final String? to;
+
+  Pin copyWith({String? text, int? tint, String? to, bool toEveryone = false}) => Pin(
+    id: id,
+    kind: kind,
+    by: by,
+    at: at,
+    text: text ?? this.text,
+    art: art,
+    tint: tint ?? this.tint,
+    to: toEveryone ? null : to ?? this.to,
+  );
+
+  Json toJson() => {
+    'id': id,
+    'kind': kind.name,
+    'by': by,
+    'at': at.toIso8601String(),
+    'text': text,
+    'art': art,
+    'tint': tint,
+    'to': to,
+  };
+
+  factory Pin.fromJson(Json j) => Pin(
+    id: j['id'] as String,
+    kind: PinKind.values.firstWhere(
+      (k) => k.name == j['kind'],
+      orElse: () => PinKind.note,
+    ),
+    by: j['by'] as String,
+    at: _date(j['at']),
+    text: j['text'] as String? ?? '',
+    art: j['art'] as String? ?? '',
+    tint: (j['tint'] as num?)?.toInt() ?? 0,
+    to: j['to'] as String?,
+  );
+}
+
 /// Where something sits on the door. Fractions of the door, so the same
 /// arrangement works on a small phone and a tablet.
 class Spot {
@@ -452,7 +625,8 @@ class Spot {
     required this.z,
   });
 
-  /// `bill_<id>`, `chore_<id>`, `letter_<n>`, `note` or `clip`.
+  /// `bill_<id>`, `chore_<id>`, `pin_<id>`, `photo_<id>`, `slip_<id>`,
+  /// `letter_<n>`, `note` or `clip`.
   final String id;
   final double x;
   final double y;
@@ -481,6 +655,8 @@ class FlatData {
     this.chores = const [],
     this.effort = const [],
     this.shopping = const [],
+    this.repeats = const [],
+    this.pins = const [],
     this.door = const {},
   });
 
@@ -492,6 +668,12 @@ class FlatData {
   final List<Chore> chores;
   final List<Effort> effort;
   final List<ShoppingItem> shopping;
+
+  /// Soonest first.
+  final List<Repeat> repeats;
+
+  /// Oldest first.
+  final List<Pin> pins;
   final Map<String, Spot> door;
 
   /// Positive: the flat owes them. Negative: they owe the flat.

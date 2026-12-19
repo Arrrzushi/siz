@@ -169,6 +169,10 @@ FlatData flatDataFromBoxes(Json flat, Map<Box, List<Json>> boxes) {
     effort: all(Box.effort, Effort.fromJson),
     shopping: all(Box.shopping, ShoppingItem.fromJson)
       ..sort((a, b) => a.at.compareTo(b.at)),
+    repeats: all(Box.repeats, Repeat.fromJson)
+      ..sort((a, b) => a.next.compareTo(b.next)),
+    pins: all(Box.pins, Pin.fromJson)
+      ..sort((a, b) => a.at.compareTo(b.at)),
     door: {for (final s in all(Box.door, Spot.fromJson)) s.id: s},
   );
 }
@@ -179,5 +183,7 @@ Map<Box, Map<String, Json>> boxesFromFlatData(FlatData d) => {
   Box.chores: {for (final c in d.chores) c.id: c.toJson()},
   Box.effort: {for (final e in d.effort) e.id: e.toJson()},
   Box.shopping: {for (final s in d.shopping) s.id: s.toJson()},
+  Box.repeats: {for (final r in d.repeats) r.id: r.toJson()},
+  Box.pins: {for (final p in d.pins) p.id: p.toJson()},
   Box.door: {for (final s in d.door.values) s.id: s.toJson()},
 };
