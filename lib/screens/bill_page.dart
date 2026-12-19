@@ -2,21 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/money.dart';
+import '../engine/quick_add.dart' show Every;
 import '../engine/split.dart';
 import '../fridge/art/glyphs.dart';
 import '../models/models.dart';
 import '../state/flat_store.dart';
 import '../theme/look.dart';
 import '../theme/words.dart';
+import '../till/composer.dart' show TillDraft;
 import '../widgets/controls.dart';
 import 'page.dart';
 
 /// Add or edit a bill. The split is worked out live, to the last paisa.
 class BillPage extends StatefulWidget {
-  const BillPage({super.key, required this.store, this.bill, this.title = ''});
+  const BillPage({super.key, required this.store, this.bill, this.draft});
   final FlatStore store;
   final Bill? bill;
-  final String title;
+
+  /// Carries on from what was typed at the till.
+  final TillDraft? draft;
 
   @override
   State<BillPage> createState() => _BillPageState();
@@ -24,27 +28,37 @@ class BillPage extends StatefulWidget {
 
 class _BillPageState extends State<BillPage> {
   late final Bill? _old = widget.bill;
+  late final TillDraft? _draft = widget.draft;
   late final String _id = _old?.id ?? newId();
   late final _amount = TextEditingController(
-    text: _old == null ? '' : formatMoney(_old.amount, _c, symbol: false),
+    text: switch (_old?.amount ?? _draft?.amount) {
+      final v? => formatMoney(v, _c, symbol: false),
+      null => '',
+    },
   );
-  late final _title = TextEditingController(text: _old?.title ?? widget.title);
-  late final _note = TextEditingController(text: _old?.note ?? '');
-  late String _payer = _old?.paidBy ?? _store.me;
-  late DateTime _on = _old?.on ?? _store.now;
-  late SplitMode _mode = _old?.mode ?? SplitMode.equal;
+  late final _title = TextEditingController(text: _old?.title ?? _draft?.title ?? '');
+  late final _note = TextEditingController(text: _old?.note ?? _draft?.note ?? '');
+  late String _payer = _old?.paidBy ?? _draft?.payer ?? _store.me;
+  late DateTime _on = _old?.on ?? _draft?.on ?? _store.now;
+  late Every? _every = _draft?.every;
+  bool _ask = false;
+  late SplitMode _mode = _old?.mode ?? _draft?.mode ?? SplitMode.equal;
   late final Set<String> _in = {
     ...?_old?.shares.keys.where(
       (id) => _old.mode == SplitMode.equal || (_old.shares[id] ?? 0) > 0,
     ),
-    if (_old == null) ..._mates.map((m) => m.id),
+    if (_old == null) ...?_draft?.people,
+    if (_old == null && _draft == null) ..._mates.map((m) => m.id),
   };
   late final Map<String, TextEditingController> _fields = {
     for (final m in _mates) m.id: TextEditingController(),
   };
   late final Map<String, int> _shareCount = {
     for (final m in _mates)
-      m.id: _old?.mode == SplitMode.shares ? _old!.values[m.id] ?? 0 : 1,
+      m.id: switch ((_old?.mode ?? _draft?.mode, _old?.values ?? _draft?.values)) {
+        (SplitMode.shares, final v?) => v[m.id] ?? 0,
+        _ => 1,
+      },
   };
   bool _tried = false;
 
@@ -60,7 +74,11 @@ class _BillPageState extends State<BillPage> {
   @override
   void initState() {
     super.initState();
-    if (_old != null) _fillFields(_old.mode, _old.values);
+    if (_old != null) {
+      _fillFields(_old.mode, _old.values);
+    } else if (_draft != null) {
+      _fillFields(_draft.mode, _draft.values);
+    }
   }
 
   @override
@@ -181,6 +199,8 @@ class _BillPageState extends State<BillPage> {
       setState(() => _tried = true);
       return;
     }
+    final photo = _draft?.photo;
+    if (photo != null) await _store.clipPhoto(_id, photo);
     final bill = await _store.saveBill(
       id: _id,
       title: _title.text,
@@ -191,6 +211,9 @@ class _BillPageState extends State<BillPage> {
       people: _people,
       values: _values,
       note: _note.text,
+      every: _every,
+      ask: _ask,
+      bought: _draft?.bought ?? const [],
     );
     if (mounted) Navigator.pop(context, bill);
   }
@@ -239,7 +262,7 @@ class _BillPageState extends State<BillPage> {
           controller: _amount,
           semantic: 'Amount',
           hint: '0',
-          autofocus: _old == null && widget.title.isEmpty,
+          autofocus: _old == null && _draft?.amount == null,
           keyboard: const TextInputType.numberWithOptions(decimal: true),
           formatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
           max: 16,
@@ -307,6 +330,40 @@ class _BillPageState extends State<BillPage> {
             onTap: _pickDate,
           ),
         ),
+        if (_old == null) ...[
+          const SectionTitle('Does it come round again?'),
+          Segments<Every?>(
+            options: {null: 'Just once', for (final e in Every.values) e: e.label},
+            value: _every,
+            onChanged: (v) => setState(() => _every = v),
+          ),
+          if (_every != null) ...[
+            const SizedBox(height: 6),
+            Press(
+              onTap: () => setState(() => _ask = !_ask),
+              label: 'The amount changes each time',
+              toggled: _ask,
+              radius: 8,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 50),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text('The amount changes each time', style: Type.strong),
+                    ),
+                    CheckMark(on: _ask),
+                  ],
+                ),
+              ),
+            ),
+            Text(
+              _ask
+                  ? 'A slip goes up on the day and asks how much it was.'
+                  : 'The same bill goes up by itself on the day, split the same way.',
+              style: Type.small,
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -397,23 +454,4 @@ class _BillPageState extends State<BillPage> {
         ]);
     }
   }
-}
-
-class CheckMark extends StatelessWidget {
-  const CheckMark({super.key, required this.on});
-  final bool on;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 26,
-    height: 26,
-    decoration: BoxDecoration(
-      color: on ? ink : Colors.white,
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: on ? ink : const Color(0xFF8A90B5), width: 2),
-    ),
-    child: on
-        ? const Center(child: GlyphIcon(Glyph.check, size: 18, color: Colors.white))
-        : null,
-  );
 }

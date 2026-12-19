@@ -8,19 +8,22 @@ import '../engine/invite_code.dart';
 import '../engine/money.dart';
 import '../engine/upi.dart';
 import '../fridge/art/glyphs.dart';
+import '../kitchen/wall.dart';
 import '../models/models.dart';
 import '../state/flat_store.dart';
 import '../theme/look.dart';
 import '../widgets/controls.dart';
 import '../widgets/qr_view.dart';
-import 'enamel_picker.dart';
 import 'page.dart';
 
 /// People, invites, and how the fridge looks.
 class FlatTab extends StatefulWidget {
-  const FlatTab({super.key, required this.store, required this.onLeft});
+  const FlatTab({super.key, required this.store, required this.onLeft, this.onDress});
   final FlatStore store;
   final VoidCallback onLeft;
+
+  /// Opens the magnet tin, when it is not already on the screen.
+  final VoidCallback? onDress;
 
   @override
   State<FlatTab> createState() => _FlatTabState();
@@ -65,7 +68,7 @@ class _FlatTabState extends State<FlatTab> {
       if (!_store.hasFlat) return const SizedBox();
       final flat = _store.flat;
       final mates = flat.mates;
-      return PlainPage(
+      return PaperColumn(
         title: 'The flat',
         children: [
           Field(
@@ -86,11 +89,19 @@ class _FlatTabState extends State<FlatTab> {
               );
             },
           ),
-          const SizedBox(height: 12),
-          EnamelPicker(
-            value: Enamel.of(flat.enamel),
-            onChanged: (e) => unawaited(_store.editFlat(enamel: e.name)),
-          ),
+          if (widget.onDress != null) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: PressButton(
+                label: 'Dress the door',
+                glyph: Glyph.sticker,
+                compact: true,
+                quiet: true,
+                onTap: widget.onDress,
+              ),
+            ),
+          ],
           const SectionTitle('Who lives here'),
           Sheet(
             children: [
@@ -130,6 +141,36 @@ class _FlatTabState extends State<FlatTab> {
             ),
           const SectionTitle('Invite by code'),
           _inviteBox(),
+          const SectionTitle('Sounds'),
+          Sheet(
+            children: [
+              Press(
+                onTap: () => _store.device.quiet = !_store.device.quiet,
+                label: 'Magnets clack and paper tears out loud',
+                toggled: !_store.device.quiet,
+                radius: 4,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 11, 4, 11),
+                  child: Row(
+                    children: [
+                      const GlyphIcon(Glyph.sound),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Magnets clack, paper tears', style: Type.strong),
+                            Text('Only on this device', style: Type.small),
+                          ],
+                        ),
+                      ),
+                      CheckMark(on: !_store.device.quiet),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
           const SectionTitle('Currency'),
           Wrap(
             spacing: 8,
@@ -241,7 +282,7 @@ class _FlatTabState extends State<FlatTab> {
             hint: _store.isShared || me ? 'Edit' : 'See the fridge as ${m.name}',
             radius: 4,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
               child: Row(
                 children: [
                   MateMagnet(m, size: 38),
@@ -365,14 +406,7 @@ class _FlatTabState extends State<FlatTab> {
         ),
       ]);
     }
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body),
-    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body);
   }
 
   Future<void> _leave() async {

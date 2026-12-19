@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../fridge/art/glyphs.dart';
 import '../fridge/magnets.dart';
+import '../kitchen/wall.dart';
 import '../models/models.dart';
 import '../theme/look.dart';
 
@@ -108,6 +111,7 @@ class PressButton extends StatelessWidget {
     this.wide = false,
     this.glyph,
     this.danger = false,
+    this.bright = false,
     this.busy = false,
   });
 
@@ -118,6 +122,9 @@ class PressButton extends StatelessWidget {
   final bool wide;
   final Glyph? glyph;
   final bool danger;
+
+  /// Till red, for the main button on a dark ground.
+  final bool bright;
   final bool busy;
 
   @override
@@ -127,14 +134,14 @@ class PressButton extends StatelessWidget {
         ? const Color(0xFFD9DCE8)
         : quiet
         ? Colors.white
-        : danger
+        : danger || bright
         ? oweRed
         : ink;
     final side = !on
         ? const Color(0xFFB9BED2)
         : quiet
         ? const Color(0xFFAEB4CF)
-        : danger
+        : danger || bright
         ? const Color(0xFF6F1A0A)
         : const Color(0xFF0C1238);
     final text = !on
@@ -371,6 +378,7 @@ class Field extends StatelessWidget {
             minLines: 1,
             onChanged: onChanged,
             onSubmitted: onSubmit,
+            autofillHints: null,
             inputFormatters: [
               LengthLimitingTextInputFormatter(max),
               ...?formatters,
@@ -580,24 +588,32 @@ class Sheet extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, c) in children.indexed) ...[
-          if (i > 0)
-            const Divider(height: 1, thickness: 1, indent: 14, color: Color(0xFFE3E5EF)),
-          c,
+  Widget build(BuildContext context) {
+    final ruled = OnPaper.of(context) != null;
+    return Container(
+      decoration: ruled
+          ? ledger
+          : BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+      clipBehavior: ruled ? Clip.none : Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, c) in children.indexed) ...[
+            if (i > 0)
+              Divider(height: 1, thickness: 1, indent: ruled ? 0 : 14, color: ruleBlue),
+            c,
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
+
+/// The lines in an exercise book: a firm one above and below, faint between.
+const Color ruleBlue = Color(0xFFD3DBEE);
+const BoxDecoration ledger = BoxDecoration(
+  border: Border.symmetric(horizontal: BorderSide(color: Color(0xFF8D97C4), width: 1.4)),
+);
 
 /// Text is set so large that names and amounts no longer fit side by side.
 bool bigText(BuildContext context) =>
@@ -639,6 +655,7 @@ class NameAndFigure extends StatelessWidget {
 void say(BuildContext context, String message, {String? action, VoidCallback? onAction}) {
   final m = ScaffoldMessenger.maybeOf(context);
   if (m == null) return;
+  final wide = MediaQuery.sizeOf(context).width;
   m
     ..clearSnackBars()
     ..showSnackBar(
@@ -647,10 +664,17 @@ void say(BuildContext context, String message, {String? action, VoidCallback? on
         backgroundColor: ink,
         elevation: 0,
         behavior: SnackBarBehavior.floating,
-        width: MediaQuery.sizeOf(context).width > 620 ? 480 : null,
-        margin: MediaQuery.sizeOf(context).width > 620
+        width: wide > 620 && wide < 900 ? 480 : null,
+        margin: wide <= 620
+            ? const EdgeInsets.fromLTRB(12, 0, 12, 12)
+            : wide < 900
             ? null
-            : const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            // In the kitchen it lies on the drawers, clear of the fridge.
+            : EdgeInsets.only(
+                left: wide * .43,
+                right: math.max(16, wide * .57 - 460),
+                bottom: 14,
+              ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         duration: Duration(seconds: action == null ? 3 : 6),
         persist: false,
@@ -715,3 +739,23 @@ Future<bool> confirm(
       ),
     ) ??
     false;
+
+/// A ticked or empty box.
+class CheckMark extends StatelessWidget {
+  const CheckMark({super.key, required this.on});
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 26,
+    height: 26,
+    decoration: BoxDecoration(
+      color: on ? ink : Colors.white,
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: on ? ink : const Color(0xFF8A90B5), width: 2),
+    ),
+    child: on
+        ? const Center(child: GlyphIcon(Glyph.check, size: 18, color: Colors.white))
+        : null,
+  );
+}

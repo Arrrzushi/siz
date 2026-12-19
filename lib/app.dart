@@ -107,8 +107,7 @@ class _Message extends StatelessWidget {
                   label: 'Look round a sample flat',
                   onTap: () => store!.openSample(
                     sampleFlat(store!.now),
-                    me: sampleMe,
-                  ),
+                    me: sampleMe, prints: samplePrints()),
                 ),
               ],
             ],

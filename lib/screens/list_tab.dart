@@ -9,13 +9,14 @@ import '../fridge/art/chore_art.dart';
 import '../fridge/art/glyphs.dart';
 import '../fridge/art/grocery_art.dart';
 import '../fridge/art/vector_art.dart';
+import '../kitchen/wall.dart';
 import '../models/models.dart';
 import '../state/flat_store.dart';
 import '../theme/look.dart';
 import '../theme/words.dart';
 import '../widgets/controls.dart';
-import 'bill_page.dart' show CheckMark;
 import 'page.dart';
+import 'nudge.dart';
 
 enum ListPart { bills, chores, shopping }
 
@@ -30,21 +31,32 @@ class ListTab extends StatefulWidget {
     required this.onChore,
     required this.onAddBill,
     required this.onAddChore,
+    required this.onPart,
+    required this.onMonth,
+    required this.onRepeat,
+    required this.onShoppingBill,
     this.part = ListPart.bills,
+    this.showParts = true,
   });
   final FlatStore store;
   final void Function(Bill) onBill;
   final void Function(Chore) onChore;
   final VoidCallback onAddBill;
   final VoidCallback onAddChore;
+  final ValueChanged<ListPart> onPart;
+  final void Function(DateTime) onMonth;
+  final void Function(Repeat) onRepeat;
+  final VoidCallback onShoppingBill;
   final ListPart part;
+
+  /// Off when something else on the screen picks the part.
+  final bool showParts;
 
   @override
   State<ListTab> createState() => _ListTabState();
 }
 
 class _ListTabState extends State<ListTab> {
-  late ListPart _part = widget.part;
   _Show _show = _Show.all;
   final _search = TextEditingController();
   final _add = TextEditingController();
@@ -63,53 +75,42 @@ class _ListTabState extends State<ListTab> {
     listenable: _store,
     builder: (context, _) {
       if (!_store.hasFlat) return const SizedBox();
-      final slivers = switch (_part) {
-        ListPart.bills => _bills(),
-        ListPart.chores => _chores(),
-        ListPart.shopping => _shopping(),
-      };
-      return SafeArea(
-        bottom: false,
-        child: CustomScrollView(
-          slivers: [
+      final part = widget.part;
+      return PaperPage(
+        title: widget.showParts
+            ? 'Everything on the fridge'
+            : switch (part) {
+                ListPart.bills => 'Bills',
+                ListPart.chores => 'Chores',
+                ListPart.shopping => 'Shopping',
+              },
+        slivers: [
+          if (widget.showParts)
             _box(
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 12),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        'Everything on the fridge',
-                        style: Type.title,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Segments<ListPart>(
-                    options: const {
-                      ListPart.bills: 'Bills',
-                      ListPart.chores: 'Chores',
-                      ListPart.shopping: 'Shopping',
-                    },
-                    value: _part,
-                    onChanged: (v) => setState(() => _part = v),
-                  ),
-                  const SizedBox(height: 12),
-                ],
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Segments<ListPart>(
+                  options: const {
+                    ListPart.bills: 'Bills',
+                    ListPart.chores: 'Chores',
+                    ListPart.shopping: 'Shopping',
+                  },
+                  value: part,
+                  onChanged: widget.onPart,
+                ),
               ),
             ),
-            ...slivers,
-            const SliverToBoxAdapter(child: SizedBox(height: 40)),
-          ],
-        ),
+          ...switch (part) {
+            ListPart.bills => _bills(),
+            ListPart.chores => _chores(),
+            ListPart.shopping => _shopping(),
+          },
+        ],
       );
     },
   );
 
-  SliverToBoxAdapter _box(Widget child) => SliverToBoxAdapter(child: _Column(child));
+  SliverToBoxAdapter _box(Widget child) => SliverToBoxAdapter(child: child);
 
   // Bills --------------------------------------------------------------------
 
@@ -189,34 +190,54 @@ class _ListTabState extends State<ListTab> {
           ],
         ),
       ),
+      if (_show == _Show.all && words.isEmpty && _store.data.repeats.isNotEmpty) ...[
+        _box(const SectionTitle('Comes round by itself')),
+        _box(
+          Sheet(
+            children: [
+              for (final r in _store.data.repeats)
+                _RepeatRow(repeat: r, store: _store, onTap: () => widget.onRepeat(r)),
+            ],
+          ),
+        ),
+      ],
       for (final m in months.entries) ...[
         _box(
           Padding(
             padding: const EdgeInsets.only(top: 16, bottom: 8),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
               children: [
-                Expanded(child: Text(m.key, style: Type.heading)),
-                Text(
-                  '${formatMoney(m.value.fold(0, (a, b) => a + b.amount), _store.currency)} in all',
-                  style: Type.small,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(m.key, style: Type.heading),
+                      Text(
+                        '${formatMoney(m.value.fold(0, (a, b) => a + b.amount), _store.currency)} in all',
+                        style: Type.small,
+                      ),
+                    ],
+                  ),
                 ),
+                if (_show == _Show.all && words.isEmpty)
+                  LinkButton(
+                    glyph: Glyph.receipt,
+                    label: 'Print ${m.key.split(' ').first}',
+                    onTap: () => widget.onMonth(m.value.first.on),
+                  ),
               ],
             ),
           ),
         ),
         SliverList.builder(
           itemCount: m.value.length,
-          itemBuilder: (context, i) => _Column(
-            _Strip(
-              first: i == 0,
-              last: i == m.value.length - 1,
-              child: _BillRow(
-                bill: m.value[i],
-                store: _store,
-                onTap: () => widget.onBill(m.value[i]),
-              ),
+          itemBuilder: (context, i) => _Strip(
+            first: i == 0,
+            last: i == m.value.length - 1,
+            child: _BillRow(
+              bill: m.value[i],
+              store: _store,
+              onTap: () => widget.onBill(m.value[i]),
             ),
           ),
         ),
@@ -262,6 +283,17 @@ class _ListTabState extends State<ListTab> {
                   ),
               ],
             ),
+            const SizedBox(height: 14),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: PressButton(
+                label: 'Add a chore',
+                glyph: Glyph.plus,
+                quiet: true,
+                compact: true,
+                onTap: widget.onAddChore,
+              ),
+            ),
             const SectionTitle('Who has done what'),
             Sheet(
               children: [
@@ -270,7 +302,7 @@ class _ListTabState extends State<ListTab> {
                     label: '${m.name}, ${plural(effort[m.id]!, 'point')}',
                     excludeSemantics: true,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+                      padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
                       child: Row(
                         children: [
                           MateMagnet(m, size: 30),
@@ -339,6 +371,7 @@ class _ListTabState extends State<ListTab> {
       ..._store.data.shopping.where((i) => !i.bought),
       ..._store.data.shopping.where((i) => i.bought),
     ];
+    final bought = items.where((i) => i.bought).toList();
     return [
       _box(
         Column(
@@ -360,6 +393,10 @@ class _ListTabState extends State<ListTab> {
               ],
             ),
             const SizedBox(height: 12),
+            if (bought.isNotEmpty) ...[
+              _MakeBill(bought: bought, onTap: widget.onShoppingBill),
+              const SizedBox(height: 14),
+            ],
             if (items.isEmpty)
               const Text(
                 'Nothing on the list. Whatever you add stands on a shelf inside the fridge.',
@@ -375,7 +412,7 @@ class _ListTabState extends State<ListTab> {
                       toggled: i.bought,
                       radius: 4,
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
+                        padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
                         child: Row(
                           children: [
                             ArtIcon(groceryArt(i.name), size: 38),
@@ -418,22 +455,6 @@ class _ListTabState extends State<ListTab> {
   String _who(String id) => id == _store.me ? 'you' : _store.flat.mate(id).name;
 }
 
-class _Column extends StatelessWidget {
-  const _Column(this.child);
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: PlainPage.maxWidth),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: SizedBox(width: double.infinity, child: child),
-      ),
-    ),
-  );
-}
-
 class _Strip extends StatelessWidget {
   const _Strip({required this.first, required this.last, required this.child});
   final bool first;
@@ -441,22 +462,16 @@ class _Strip extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(first ? 14 : 0),
-        bottom: Radius.circular(last ? 14 : 0),
+  Widget build(BuildContext context) {
+    final firm = ledger.border!.top;
+    const faint = BorderSide(color: ruleBlue);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: first ? firm : BorderSide.none, bottom: last ? firm : faint),
       ),
-    ),
-    child: Column(
-      children: [
-        child,
-        if (!last)
-          const Divider(height: 1, thickness: 1, indent: 58, color: Color(0xFFE3E5EF)),
-      ],
-    ),
-  );
+      child: child,
+    );
+  }
 }
 
 class _Chip extends StatelessWidget {
@@ -521,7 +536,7 @@ class _BillRow extends StatelessWidget {
       onTap: onTap,
       radius: 4,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 11, 14, 11),
+        padding: const EdgeInsets.fromLTRB(4, 11, 4, 11),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -585,7 +600,7 @@ class _ChoreRow extends StatelessWidget {
             count: 1,
           ).first
         : null;
-    return Row(
+    final row = Row(
       children: [
         Expanded(
           child: Press(
@@ -593,7 +608,7 @@ class _ChoreRow extends StatelessWidget {
             hint: 'Edit',
             radius: 4,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
               child: Row(
                 children: [
                   ArtIcon(choreKind(chore.art).art, size: 42),
@@ -630,9 +645,33 @@ class _ChoreRow extends StatelessWidget {
           toggled: chore.isDone,
           radius: 10,
           child: SizedBox(
-            width: 58,
+            width: 50,
             height: 58,
-            child: Center(child: CheckMark(on: chore.isDone)),
+            child: Align(
+              alignment: const Alignment(.7, 0),
+              child: CheckMark(on: chore.isDone),
+            ),
+          ),
+        ),
+      ],
+    );
+    if (!late || who.id == store.me) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        row,
+        Padding(
+          padding: const EdgeInsets.only(left: 58, bottom: 6),
+          child: LinkButton(
+            glyph: Glyph.share,
+            label: 'Nudge ${who.name}',
+            onTap: () => unawaited(
+              nudge(
+                context,
+                'Hi ${who.name}, "${chore.name}" is waiting for you on the fridge. '
+                'Whenever you have a minute. Thank you!',
+              ),
+            ),
           ),
         ),
       ],
@@ -666,4 +705,88 @@ class _Empty extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// The trip to the shop, about to become a bill.
+class _MakeBill extends StatelessWidget {
+  const _MakeBill({required this.bought, required this.onTap});
+  final List<ShoppingItem> bought;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+    decoration: BoxDecoration(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Wrap(
+      spacing: 14,
+      runSpacing: 10,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      alignment: WrapAlignment.spaceBetween,
+      children: [
+        Text(
+          '${listNames([for (final i in bought) i.name], show: 3)} bought. Who paid?',
+          style: Type.strong.copyWith(fontSize: 15),
+        ),
+        PressButton(
+          label: 'Make the bill',
+          glyph: Glyph.receipt,
+          compact: true,
+          onTap: onTap,
+        ),
+      ],
+    ),
+  );
+}
+
+class _RepeatRow extends StatelessWidget {
+  const _RepeatRow({required this.repeat, required this.store, required this.onTap});
+  final Repeat repeat;
+  final FlatStore store;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = repeat;
+    final payer = store.flat.mate(r.paidBy);
+    final waiting = store.slips.any((s) => s.id == r.id);
+    return Press(
+      onTap: onTap,
+      hint: 'Change or stop it',
+      radius: 4,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
+        child: Row(
+          children: [
+            MateMagnet(payer, size: 34),
+            const SizedBox(width: 12),
+            Expanded(
+              child: NameAndFigure(
+                name: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(r.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Type.strong),
+                    Text(
+                      waiting
+                          ? 'Waiting for its amount'
+                          : 'Next on ${shortDate(r.next, r.next)}, ${r.every.label.toLowerCase()}',
+                      style: Type.small.copyWith(
+                        color: waiting ? oweRed : inkSoft,
+                        fontWeight: waiting ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+                figure: r.ask
+                    ? Text('asks each time', style: Type.small)
+                    : Text(formatMoney(r.amount, store.currency), style: Type.amount),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

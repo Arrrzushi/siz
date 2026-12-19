@@ -8,18 +8,26 @@ import '../engine/settle_up.dart';
 import '../engine/upi.dart';
 import '../fridge/art/cat_art.dart';
 import '../fridge/art/glyphs.dart';
+import '../kitchen/wall.dart';
 import '../models/models.dart';
 import '../state/flat_store.dart';
 import '../theme/look.dart';
 import '../theme/words.dart';
 import '../widgets/controls.dart';
 import 'page.dart';
+import 'nudge.dart';
 
 /// The fewest payments that clear everything.
 class SettleTab extends StatefulWidget {
-  const SettleTab({super.key, required this.store, required this.onAddBill});
+  const SettleTab({
+    super.key,
+    required this.store,
+    required this.onAddBill,
+    required this.onMonth,
+  });
   final FlatStore store;
   final VoidCallback onAddBill;
+  final void Function(DateTime) onMonth;
 
   @override
   State<SettleTab> createState() => _SettleTabState();
@@ -60,6 +68,15 @@ class _SettleTabState extends State<SettleTab> {
     );
   }
 
+  Future<void> _nudge(Transfer t) {
+    final upi = _store.myself.upi;
+    final words =
+        'Hi ${_store.flat.mate(t.from).name}, no rush. When you have a minute, '
+        'could you send me ${_money(t.amount)} for the flat?'
+        '${upi.isEmpty ? '' : ' My UPI ID is $upi.'} Thank you!';
+    return nudge(context, words);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _store,
@@ -71,10 +88,21 @@ class _SettleTabState extends State<SettleTab> {
           int rank(Transfer t) => t.from == _store.me ? 0 : t.to == _store.me ? 1 : 2;
           return rank(a).compareTo(rank(b));
         });
-      return PlainPage(
+      return PaperColumn(
         title: 'Settle up',
         children: [
           if (plan.isEmpty) ..._square(data) else ..._plan(data, plan),
+          if (data.bills.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: LinkButton(
+                glyph: Glyph.receipt,
+                label: 'Print the month first',
+                onTap: () => widget.onMonth(_store.now),
+              ),
+            ),
+          ],
           const SectionTitle('Where everyone stands'),
           Sheet(
             children: [
@@ -95,12 +123,8 @@ class _SettleTabState extends State<SettleTab> {
   );
 
   List<Widget> _square(FlatData data) => [
-    Container(
-      padding: const EdgeInsets.fromLTRB(18, 20, 18, 22),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-      ),
+    Padding(
+      padding: const EdgeInsets.fromLTRB(0, 8, 0, 8),
       child: Row(
         children: [
           const CatDisc(size: 104),
@@ -158,17 +182,10 @@ class _SettleTabState extends State<SettleTab> {
           )
         : null;
     final waiting = _waiting == t;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: mine ? Border.all(color: ink, width: 2.4) : null,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    return Coupon(
+      tint: Theme.of(context).scaffoldBackgroundColor,
+      firm: mine,
+      top: Row(
             children: [
               MateMagnet(from, size: 38),
               const Padding(
@@ -192,7 +209,9 @@ class _SettleTabState extends State<SettleTab> {
               ),
             ],
           ),
-          if (mine || toMe) const SizedBox(height: 12),
+      foot: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           if (waiting)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -236,11 +255,23 @@ class _SettleTabState extends State<SettleTab> {
             Align(
               alignment: Alignment.centerLeft,
               child: toMe
-                  ? PressButton(
-                      label: 'Mark as received',
-                      quiet: true,
-                      compact: true,
-                      onTap: () => _paid(t),
+                  ? Wrap(
+                      spacing: 16,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        PressButton(
+                          label: 'Mark as received',
+                          quiet: true,
+                          compact: true,
+                          onTap: () => _paid(t),
+                        ),
+                        LinkButton(
+                          glyph: Glyph.share,
+                          label: 'Nudge ${from.name}',
+                          onTap: () => unawaited(_nudge(t)),
+                        ),
+                      ],
                     )
                   : LinkButton(label: 'Mark as paid', onTap: () => _paid(t)),
             ),
@@ -250,7 +281,7 @@ class _SettleTabState extends State<SettleTab> {
   }
 
   Widget _standing(Flatmate m, int v) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+    padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
     child: Row(
       children: [
         MateMagnet(m, size: 32),
@@ -286,7 +317,7 @@ class _SettleTabState extends State<SettleTab> {
         ? null
         : data.bills.where((b) => b.id == p.billId).firstOrNull;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+      padding: const EdgeInsets.fromLTRB(4, 8, 0, 8),
       child: Row(
         children: [
           Expanded(
@@ -323,4 +354,88 @@ class _SettleTabState extends State<SettleTab> {
       ),
     );
   }
+}
+
+/// A coupon: who pays whom above the fold, what to do about it below.
+class Coupon extends StatelessWidget {
+  const Coupon({
+    super.key,
+    required this.top,
+    required this.foot,
+    required this.tint,
+    this.firm = false,
+  });
+  final Widget top;
+  final Widget foot;
+  final Color tint;
+
+  /// Yours to pay, so it is drawn with a firmer edge.
+  final bool firm;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      CustomPaint(
+        painter: _CouponHalf(tint, firm: firm, upper: true),
+        child: Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 13), child: top),
+      ),
+      CustomPaint(
+        painter: _CouponHalf(tint, firm: firm, upper: false),
+        child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 12), child: foot),
+      ),
+    ],
+  );
+}
+
+class _CouponHalf extends CustomPainter {
+  const _CouponHalf(this.tint, {required this.firm, required this.upper});
+  final Color tint;
+  final bool firm;
+  final bool upper;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (!upper) {
+      // One drawing, turned over for the other half.
+      canvas
+        ..translate(0, size.height)
+        ..scale(1, -1);
+    }
+    const bite = Radius.circular(8), corner = Radius.circular(9);
+    final w = size.width, h = size.height;
+    final path = Path()
+      ..moveTo(0, h - 8)
+      ..lineTo(0, 9)
+      ..arcToPoint(const Offset(9, 0), radius: corner)
+      ..lineTo(w - 9, 0)
+      ..arcToPoint(Offset(w, 9), radius: corner)
+      ..lineTo(w, h - 8)
+      ..arcToPoint(Offset(w - 8, h), radius: bite, clockwise: false)
+      ..lineTo(8, h)
+      ..arcToPoint(Offset(0, h - 8), radius: bite, clockwise: false);
+    canvas.drawPath(path, Paint()..color = tint);
+    final line = Paint()
+      ..color = firm ? ink : const Color(0xFF8D97C4)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = firm ? 2.2 : 1.2;
+    // Everything but the fold is a solid line.
+    final edge = Path()
+      ..moveTo(8, h)
+      ..arcToPoint(Offset(0, h - 8), radius: bite, clockwise: false)
+      ..lineTo(0, 9)
+      ..arcToPoint(const Offset(9, 0), radius: corner)
+      ..lineTo(w - 9, 0)
+      ..arcToPoint(Offset(w, 9), radius: corner)
+      ..lineTo(w, h - 8)
+      ..arcToPoint(Offset(w - 8, h), radius: bite, clockwise: false);
+    canvas.drawPath(edge, line);
+    if (!upper) return;
+    for (var x = 13.0; x < w - 14; x += 8) {
+      canvas.drawLine(Offset(x, h), Offset(x + 4, h), line..strokeWidth = 1.4);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CouponHalf old) => old.tint != tint || old.firm != firm;
 }

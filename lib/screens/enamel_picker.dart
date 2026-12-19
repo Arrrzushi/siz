@@ -14,37 +14,35 @@ class EnamelPicker extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Row(
-        children: [
-          for (final e in Enamel.values)
-            Expanded(
-              child: Press(
-                onTap: () => onChanged(e),
-                selected: e == value,
-                label: e.label,
-                radius: 14,
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: Container(
-                    height: 82,
+      for (final row in [Enamel.values.take(4), Enamel.values.skip(4)])
+        Row(
+          children: [
+            for (final e in row)
+              Expanded(
+                child: Press(
+                  onTap: () => onChanged(e),
+                  selected: e == value,
+                  label: e.label,
+                  radius: 14,
+                  child: Padding(
                     padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: e == value ? ink : Colors.transparent,
-                        width: 2.6,
+                    child: Container(
+                      height: 70,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: e == value ? ink : Colors.transparent,
+                          width: 2.6,
+                        ),
                       ),
-                    ),
-                    child: CustomPaint(
-                      painter: _MiniDoor(e),
-                      child: const SizedBox.expand(),
+                      child: CustomPaint(painter: _MiniDoor(e), child: const SizedBox.expand()),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
-      ),
+          ],
+        ),
       const SizedBox(height: 4),
       Padding(
         padding: const EdgeInsets.only(left: 6),
@@ -60,11 +58,11 @@ class _MiniDoor extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const big = Size(260, 310);
-    canvas.clipRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(9)),
-    );
-    canvas.scale(size.width / big.width, size.height / big.height);
+    // Always the same part of the door, however wide the swatch is.
+    final k = size.width / 260;
+    final big = Size(260, size.height / k);
+    canvas.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(9)));
+    canvas.scale(k);
     DoorPainter(enamel).paint(canvas, big);
   }
 

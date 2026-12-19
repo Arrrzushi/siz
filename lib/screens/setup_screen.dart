@@ -9,6 +9,7 @@ import '../engine/upi.dart';
 import '../fridge/art/glyphs.dart';
 import '../fridge/door_paint.dart';
 import '../fridge/door_world.dart';
+import '../kitchen/wall.dart';
 import '../models/models.dart';
 import '../state/flat_store.dart';
 import '../theme/look.dart';
@@ -57,8 +58,11 @@ class _SetupScreenState extends State<SetupScreen> {
     super.dispose();
   }
 
-  Future<void> _sample() =>
-      widget.store.openSample(sampleFlat(widget.store.now), me: sampleMe);
+  Future<void> _sample() => widget.store.openSample(
+    sampleFlat(widget.store.now),
+    me: sampleMe,
+    prints: samplePrints(),
+  );
 
   void _next() {
     if (_name.text.trim().isEmpty) {
@@ -76,9 +80,7 @@ class _SetupScreenState extends State<SetupScreen> {
       for (final p in _people)
         if (p.name.text.trim().isNotEmpty) p,
     ];
-    final badUpi = named.any(
-      (p) => p.upi.text.trim().isNotEmpty && !isUpiId(p.upi.text),
-    );
+    final badUpi = named.any((p) => p.upi.text.trim().isNotEmpty && !isUpiId(p.upi.text));
     if (_people.first.name.text.trim().isEmpty || badUpi) {
       setState(() => _tried = true);
       return;
@@ -86,12 +88,7 @@ class _SetupScreenState extends State<SetupScreen> {
     setState(() => _busy = true);
     final mates = [
       for (final (i, p) in named.indexed)
-        Flatmate(
-          id: newId(),
-          name: p.name.text.trim(),
-          tint: i,
-          upi: p.upi.text.trim(),
-        ),
+        Flatmate(id: newId(), name: p.name.text.trim(), tint: i, upi: p.upi.text.trim()),
     ];
     try {
       await widget.store.createFlat(
@@ -129,36 +126,47 @@ class _SetupScreenState extends State<SetupScreen> {
             child: KeyedSubtree(key: ValueKey(_step), child: _form()),
           );
           if (wide) {
-            return Row(
-              children: [
-                Expanded(
-                  flex: 5,
-                  child: CustomPaint(
-                    painter: WallPainter(_enamel),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 430, maxHeight: 860),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 34),
-                          child: door,
+            return CustomPaint(
+              painter: TilePainter(_enamel, light: true),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1080),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 32),
+                      Expanded(
+                        flex: 5,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 430, maxHeight: 860),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 34),
+                              child: door,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  flex: 5,
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 480),
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(32),
-                        child: form,
+                      const SizedBox(width: 48),
+                      Expanded(
+                        flex: 5,
+                        child: Center(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 14),
+                            child: DecoratedBox(
+                              decoration: const WallPaper(),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(32, 40, 32, 34),
+                                child: form,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 18),
+                    ],
                   ),
                 ),
-              ],
+              ),
             );
           }
           // With the keyboard up there is little room left; the form wins.
@@ -170,7 +178,7 @@ class _SetupScreenState extends State<SetupScreen> {
           };
           return Stack(
             children: [
-              Positioned.fill(child: CustomPaint(painter: WallPainter(_enamel))),
+              Positioned.fill(child: CustomPaint(painter: TilePainter(_enamel))),
               Column(
                 children: [
                   AnimatedContainer(
@@ -244,12 +252,7 @@ class _SetupScreenState extends State<SetupScreen> {
         onTap: () => setState(() => _step = _Step.door),
       ),
       const SizedBox(height: 10),
-      PressButton(
-        label: 'Look round a sample flat',
-        quiet: true,
-        wide: true,
-        onTap: _sample,
-      ),
+      PressButton(label: 'Look round a sample flat', quiet: true, wide: true, onTap: _sample),
       Center(
         child: LinkButton(
           label: 'Join with a code',
@@ -261,11 +264,7 @@ class _SetupScreenState extends State<SetupScreen> {
 
   Widget _back(_Step to, String title) => Row(
     children: [
-      IconPress(
-        glyph: Glyph.back,
-        label: 'Back',
-        onTap: () => setState(() => _step = to),
-      ),
+      IconPress(glyph: Glyph.back, label: 'Back', onTap: () => setState(() => _step = to)),
       const SizedBox(width: 2),
       Expanded(
         child: Semantics(header: true, child: Text(title, style: Type.heading)),
@@ -286,15 +285,10 @@ class _SetupScreenState extends State<SetupScreen> {
         capital: TextCapitalization.words,
         onChanged: (_) => setState(() {}),
         onSubmit: (_) => _next(),
-        error: _tried && _name.text.trim().isEmpty
-            ? 'Spell something out in magnets.'
-            : null,
+        error: _tried && _name.text.trim().isEmpty ? 'Spell something out in magnets.' : null,
       ),
       const SizedBox(height: 16),
-      EnamelPicker(
-        value: _enamel,
-        onChanged: (e) => setState(() => _enamel = e),
-      ),
+      EnamelPicker(value: _enamel, onChanged: (e) => setState(() => _enamel = e)),
       const SizedBox(height: 18),
       PressButton(label: 'Next, the people', wide: true, onTap: _next),
     ],
@@ -365,8 +359,7 @@ class _SetupScreenState extends State<SetupScreen> {
           const Spacer(),
           Press(
             onTap: () => setState(
-              () => _currency = Currency.values[
-                  (_currency.index + 1) % Currency.values.length],
+              () => _currency = Currency.values[(_currency.index + 1) % Currency.values.length],
             ),
             label: 'Currency, ${_currency.label}. Change',
             radius: 10,
@@ -388,12 +381,7 @@ class _SetupScreenState extends State<SetupScreen> {
         ],
       ),
       const SizedBox(height: 10),
-      PressButton(
-        label: 'Plug it in',
-        wide: true,
-        busy: _busy,
-        onTap: _finish,
-      ),
+      PressButton(label: 'Plug it in', wide: true, busy: _busy, onTap: _finish),
     ],
   );
 }
@@ -410,11 +398,8 @@ class _SetupDoor extends StatefulWidget {
   State<_SetupDoor> createState() => _SetupDoorState();
 }
 
-class _SetupDoorState extends State<_SetupDoor>
-    with SingleTickerProviderStateMixin {
-  late final DoorWorld _world = DoorWorld(
-    onClack: () => Haptics.light(),
-  )
+class _SetupDoorState extends State<_SetupDoor> with SingleTickerProviderStateMixin {
+  late final DoorWorld _world = DoorWorld(onClack: () => Haptics.light())
     ..lettersOnly = true
     ..dropNew = true;
   late final Ticker _ticker;
@@ -516,9 +501,7 @@ class _SetupDoorState extends State<_SetupDoor>
           child: Stack(
             children: [
               Positioned.fill(
-                child: RepaintBoundary(
-                  child: CustomPaint(painter: DoorPainter(widget.enamel)),
-                ),
+                child: RepaintBoundary(child: CustomPaint(painter: DoorPainter(widget.enamel))),
               ),
               if (widget.cat)
                 Positioned(
@@ -526,9 +509,7 @@ class _SetupDoorState extends State<_SetupDoor>
                   top: 128,
                   child: const IgnorePointer(child: BigCatMagnet(size: 200)),
                 ),
-              Positioned.fill(
-                child: CustomPaint(painter: DoorItemsPainter(_world)),
-              ),
+              Positioned.fill(child: CustomPaint(painter: DoorItemsPainter(_world))),
             ],
           ),
         ),

@@ -3,26 +3,33 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../data/flat_repository.dart';
+import '../door/note_editor.dart';
 import '../fridge/art/glyphs.dart';
-import '../fridge/door_paint.dart';
 import '../fridge/fridge_view.dart';
 import '../fridge/receipt_view.dart';
+import '../kitchen/kitchen.dart';
+import '../kitchen/wall.dart';
 import '../models/models.dart';
 import '../platform/home_widget.dart';
 import '../state/flat_store.dart';
 import '../theme/look.dart';
+import '../till/composer.dart';
+import '../till/month_view.dart';
 import '../widgets/controls.dart';
 import 'bill_page.dart';
 import 'chore_page.dart';
+import 'dress_tab.dart';
 import 'flat_tab.dart';
 import 'list_tab.dart';
 import 'page.dart';
+import 'repeat_sheet.dart';
 import 'settle_tab.dart';
 
-enum HomeTab { fridge, list, settle, flat }
+enum HomeTab { fridge, list, settle, flat, dress }
 
 /// The fridge, the kick plate under it, and the pages it leads to. With room
-/// to spare, the fridge stays put on the left and the pages open beside it.
+/// to spare it is a whole kitchen: the fridge stands at one end, the pages are
+/// taped to the tiles, and the till sits on the worktop.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.store});
   final FlatStore store;
@@ -34,8 +41,11 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   HomeTab _tab = HomeTab.fridge;
   final _fridge = FridgeController();
-  int _listKey = 0;
   ListPart _part = ListPart.bills;
+  bool _wide = false;
+
+  /// What the till on the worktop has been handed.
+  TillStart _start = const TillStart();
 
   FlatStore get _store => widget.store;
 
@@ -71,11 +81,33 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   String? _told;
 
+  /// How many things were still to buy when we last looked.
+  int _toBuy = 0;
+
+  /// Ticking off the last thing on the list is the moment the bill is in hand.
+  void _watchList() {
+    final list = _store.data.shopping;
+    final left = list.where((i) => !i.bought).length;
+    final done = left == 0 && _toBuy > 0 && list.any((i) => i.boughtBy == _store.me);
+    _toBuy = left;
+    if (!done) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      say(
+        context,
+        'That is the whole list.',
+        action: 'Make the bill',
+        onAction: _billFromShopping,
+      );
+    });
+  }
+
   void _changed() {
     if (!_store.hasFlat) {
       if (_store.state is FridgeEmpty) unawaited(HomeWidget.clear());
       return;
     }
+    _watchList();
     if (!_store.isSample) unawaited(HomeWidget.push(_store));
     final problem = _store.problem;
     if (problem != null && problem != _told) {
@@ -87,134 +119,163 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   void _go(HomeTab tab) {
-    if (tab == HomeTab.fridge) _fridge.open = false;
+    if (tab == HomeTab.fridge || tab == HomeTab.dress) _fridge.open = false;
+    _fridge.landing = tab == HomeTab.dress && !_wide && _stage.height > 0
+        ? ((_stage.height - MagnetTin.height) / _stage.height).clamp(.3, 1)
+        : 1;
     setState(() => _tab = tab);
   }
 
   void _openList(ListPart part) => setState(() {
+    _fridge.landing = 1;
     _part = part;
-    _listKey++;
     _tab = HomeTab.list;
   });
 
-  Future<void> _addBill({Bill? edit, String title = ''}) async {
+  // Bills --------------------------------------------------------------------
+
+  void _printed(Bill bill, Undo undo) {
+    if (!mounted) return;
+    _fridge.open = false;
+    if (!_wide) setState(() => _tab = HomeTab.fridge);
+    say(
+      context,
+      '${bill.title} is on the fridge.',
+      action: 'Undo',
+      onAction: () => unawaited(undo()),
+    );
+  }
+
+  /// Hands the till something to print. On a laptop it is always out; on a
+  /// phone it comes up from below.
+  Future<void> _till([TillStart start = const TillStart()]) async {
+    if (_wide && KitchenPlan(_stage).hasTill) {
+      setState(() => _start = start);
+      return;
+    }
+    await Navigator.of(context).push(
+      TillRoute(
+        store: _store,
+        start: start,
+        onPrinted: _printed,
+        onDetails: _fullBill,
+        onSkip: start.repeat == null ? null : () => _skip(start.repeat!),
+        onOther: _other,
+      ),
+    );
+  }
+
+  Future<void> _skip(Repeat r) async {
+    final undo = await _store.skipRound(r);
+    if (!mounted) return;
+    setState(() => _start = const TillStart());
+    say(
+      context,
+      'No ${r.title} this time.',
+      action: 'Undo',
+      onAction: () => unawaited(undo()),
+    );
+  }
+
+  Future<void> _fullBill(TillDraft draft) async {
     final saved = await openPage<Bill>(
       context,
-      (_) => BillPage(store: _store, bill: edit, title: title),
+      (_) => BillPage(store: _store, draft: draft),
     );
     if (saved == null || !mounted) return;
+    setState(() => _start = const TillStart());
     _fridge.open = false;
     say(context, '${saved.title} is on the fridge.');
   }
+
+  Future<void> _editBill(Bill bill) async {
+    final saved = await openPage<Bill>(
+      context,
+      (_) => BillPage(store: _store, bill: bill),
+    );
+    if (saved != null && mounted) say(context, '${saved.title} is changed.');
+  }
+
+  void _billFromShopping() {
+    final bought = _store.data.shopping.where((i) => i.bought).toList();
+    unawaited(_till(TillStart(line: 'Groceries ', bought: bought)));
+  }
+
+  void _fillSlip(Repeat r) => unawaited(_till(TillStart(repeat: r)));
+
+  void _showBill(Bill bill) =>
+      unawaited(showReceipt(context, _store, bill, onEdit: _editBill));
+
+  void _printMonth(DateTime month) => unawaited(
+    showMonth(context, _store, month, onSettle: () => _go(HomeTab.settle)),
+  );
 
   Future<void> _addChore([Chore? edit]) async {
     await openPage<bool>(context, (_) => ChorePage(store: _store, chore: edit));
   }
 
-  Future<void> _add() async {
-    final pick = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.white,
-      barrierColor: const Color(0x8C1F2766),
-      constraints: const BoxConstraints(maxWidth: 480),
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final (key, glyph, title, body) in const [
-                (
-                  'bill',
-                  Glyph.receipt,
-                  'A bill',
-                  'Someone paid and it needs splitting',
-                ),
-                (
-                  'chore',
-                  Glyph.check,
-                  'A chore',
-                  'It goes round the flat by itself',
-                ),
-                (
-                  'shop',
-                  Glyph.bag,
-                  'Shopping',
-                  'Something to buy, on a shelf inside',
-                ),
-              ])
-                Press(
-                  onTap: () => Navigator.pop(context, key),
-                  radius: 12,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: Center(child: GlyphIcon(glyph, size: 30)),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(title, style: Type.heading),
-                              Text(body, style: Type.small),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted) return;
+  void _other(TillOther pick) {
     switch (pick) {
-      case 'bill':
-        await _addBill();
-      case 'chore':
-        await _addChore();
-      case 'shop':
-        setState(() => _tab = HomeTab.fridge);
-        _fridge.open = true;
+      case TillOther.chore:
+        unawaited(_addChore());
+      case TillOther.shopping:
+        if (_wide) {
+          _openList(ListPart.shopping);
+        } else {
+          setState(() => _tab = HomeTab.fridge);
+          _fridge.open = true;
+        }
+      case TillOther.note:
+        if (!_wide) setState(() => _tab = HomeTab.fridge);
+        unawaited(writeNote(context, _store));
+      case TillOther.dress:
+        _go(HomeTab.dress);
     }
   }
 
-  void _showBill(Bill bill) => unawaited(
-    showReceipt(context, _store, bill, onEdit: (b) => _addBill(edit: b)),
-  );
+  // Building -----------------------------------------------------------------
+
+  Size _stage = Size.zero;
 
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final wide = width >= 900;
+    _wide = width >= 900;
     return Scaffold(
-      resizeToAvoidBottomInset: true,
+      resizeToAvoidBottomInset: !_wide,
       body: ListenableBuilder(
         listenable: _store,
         builder: (context, _) {
           if (!_store.hasFlat) return const SizedBox();
-          return wide ? _wide(width) : _narrow();
+          return Column(
+            children: [
+              _banner(),
+              Expanded(
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: _hasBanner,
+                  // Clipped, so the door swings behind the banner and not
+                  // across it.
+                  child: ClipRect(child: _wide ? _kitchen() : _narrow()),
+                ),
+              ),
+            ],
+          );
         },
       ),
       // In the scaffold's own slot, so messages sit above it, not on it.
-      bottomNavigationBar: ListenableBuilder(
-        listenable: _store,
-        builder: (context, _) => _store.hasFlat
-            ? KickPlate(
-                tab: wide && _tab == HomeTab.fridge ? HomeTab.list : _tab,
-                onTab: _go,
-                onAdd: _add,
-                showFridge: !wide,
-              )
-            : const SizedBox(),
-      ),
+      bottomNavigationBar: _wide
+          ? null
+          : ListenableBuilder(
+              listenable: _store,
+              builder: (context, _) => !_store.hasFlat
+                  ? const SizedBox()
+                  : KickPlate(
+                      tab: _tab == HomeTab.dress ? HomeTab.fridge : _tab,
+                      onTab: _go,
+                      onAdd: _till,
+                    ),
+            ),
     );
   }
 
@@ -255,111 +316,217 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   bool get _hasBanner => _store.isSample || _store.offline;
 
-  Widget _fridgePane() {
-    final enamel = Enamel.of(_store.flat.enamel);
-    // Clipped, so the door swings behind the banner and not across it.
-    return ClipRect(
-      child: CustomPaint(
-        painter: WallPainter(enamel),
-        child: SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 470),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
-                child: FridgeView(
-                  key: ValueKey(_store.flat.id),
-                  store: _store,
-                  controller: _fridge,
-                  onBill: _showBill,
-                  onNote: () => _go(HomeTab.settle),
-                  onClip: () => _openList(ListPart.bills),
-                  onShoppingBill: () => _addBill(title: 'Groceries'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _door() => FridgeView(
+    key: ValueKey(_store.flat.id),
+    store: _store,
+    controller: _fridge,
+    onBill: _showBill,
+    onNote: () => _go(HomeTab.settle),
+    onClip: () => _openList(ListPart.bills),
+    onShoppingBill: _billFromShopping,
+    onSticky: (p) => unawaited(writeNote(context, _store, p)),
+    onPhoto: (p) => unawaited(lookAtPhoto(context, _store, p)),
+    onSlip: _fillSlip,
+    onMonth: _printMonth,
+  );
 
   Widget _page(HomeTab tab) => switch (tab) {
     HomeTab.list || HomeTab.fridge => ListTab(
-      key: ValueKey('list$_listKey'),
       store: _store,
       part: _part,
+      showParts: !_wide,
+      onPart: (p) => setState(() => _part = p),
       onBill: _showBill,
       onChore: _addChore,
-      onAddBill: _addBill,
+      onAddBill: _till,
       onAddChore: _addChore,
+      onMonth: _printMonth,
+      onRepeat: (r) =>
+          unawaited(showRepeat(context, _store, r, onFill: _fillSlip)),
+      onShoppingBill: _billFromShopping,
     ),
-    HomeTab.settle => SettleTab(store: _store, onAddBill: _addBill),
+    HomeTab.settle => SettleTab(
+      store: _store,
+      onAddBill: _till,
+      onMonth: _printMonth,
+    ),
     HomeTab.flat => FlatTab(
       store: _store,
       onLeft: () => unawaited(_store.closeSample()),
+      onDress: _wide ? null : () => _go(HomeTab.dress),
     ),
+    HomeTab.dress => DressTab(store: _store),
   };
 
-  Widget _narrow() => Column(
-    children: [
-      _banner(),
-      Expanded(
-        child: MediaQuery.removePadding(
-          context: context,
-          removeTop: _hasBanner,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Kept alive, so nothing on the door jumps when you come back.
-              Offstage(
-                offstage: _tab != HomeTab.fridge,
-                child: TickerMode(
-                  enabled: _tab == HomeTab.fridge,
-                  child: _fridgePane(),
-                ),
-              ),
-              if (_tab != HomeTab.fridge)
-                Positioned.fill(
-                  child: ColoredBox(
-                    color: Theme.of(context).scaffoldBackgroundColor,
-                    child: _page(_tab),
+  Widget _narrow() {
+    final enamel = Enamel.of(_store.flat.enamel);
+    final onDoor = _tab == HomeTab.fridge || _tab == HomeTab.dress;
+    return LayoutBuilder(
+      builder: (context, box) {
+        _stage = box.biggest;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            CustomPaint(painter: TilePainter(enamel)),
+            // Kept alive, so nothing on the door jumps when you come back.
+            Offstage(
+              offstage: !onDoor,
+              child: TickerMode(
+                enabled: onDoor,
+                child: SafeArea(
+                  bottom: false,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 470),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
+                        child: _door(),
+                      ),
+                    ),
                   ),
                 ),
-            ],
-          ),
-        ),
-      ),
-    ],
-  );
-
-  Widget _wide(double width) {
-    final tab = _tab == HomeTab.fridge ? HomeTab.list : _tab;
-    return Column(
-      children: [
-        _banner(),
-        Expanded(
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: _hasBanner,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: (width * .42).clamp(440.0, 620.0),
-                  child: _fridgePane(),
+              ),
+            ),
+            if (!onDoor) OnPaper(fixed: false, child: _page(_tab)),
+            if (_tab == HomeTab.dress)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 1, end: 0),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 280),
+                  curve: const Cubic(.2, .9, .3, 1),
+                  builder: (context, t, child) => FractionalTranslation(
+                    translation: Offset(0, t),
+                    child: child,
+                  ),
+                  child: MagnetTin(
+                    store: _store,
+                    onDone: () => _go(HomeTab.fridge),
+                  ),
                 ),
-                Expanded(
-                  child: ColoredBox(
-                    color: Theme.of(context).scaffoldBackgroundColor,
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _kitchen() {
+    final enamel = Enamel.of(_store.flat.enamel);
+    final tab = _tab == HomeTab.fridge ? HomeTab.list : _tab;
+    RailItem part(ListPart p, Glyph glyph, String label) => RailItem(
+      glyph,
+      label,
+      on: tab == HomeTab.list && _part == p,
+      onTap: () => _openList(p),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        _stage = box.biggest;
+        final plan = KitchenPlan(box.biggest);
+        final foot = box.maxHeight - plan.counter;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: CustomPaint(painter: KitchenBack(enamel, plan)),
+              ),
+            ),
+            Positioned.fromRect(
+              rect: plan.page,
+              child: OnPaper(
+                fixed: true,
+                child: AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  layoutBuilder: (now, before) =>
+                      Stack(fit: StackFit.expand, children: [?now, ...before]),
+                  // The old sheet is pulled down behind the worktop and the
+                  // next one is already there.
+                  transitionBuilder: (child, a) => AnimatedBuilder(
+                    animation: a,
+                    child: child,
+                    builder: (context, child) =>
+                        a.status == AnimationStatus.reverse
+                        ? FractionalTranslation(
+                            translation: Offset(0, (1 - a.value) * 1.02),
+                            child: child,
+                          )
+                        : child!,
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey((tab, tab == HomeTab.list ? _part : null)),
                     child: _page(tab),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-        ),
-      ],
+            Positioned(
+              left: 0,
+              right: 0,
+              top: plan.counter,
+              height: foot,
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: Worktop(enamel, plan.door.right + 18),
+                  ),
+                ),
+              ),
+            ),
+            Positioned.fromRect(
+              rect: plan.rail,
+              child: KitchenRail(
+                towel: enamel.deep,
+                items: [
+                  part(ListPart.bills, Glyph.receipt, 'Bills'),
+                  part(ListPart.chores, Glyph.check, 'Chores'),
+                  part(ListPart.shopping, Glyph.bag, 'Shopping'),
+                  for (final (t, glyph, label) in const [
+                    (HomeTab.settle, Glyph.settle, 'Settle up'),
+                    (HomeTab.flat, Glyph.flat, 'Flat'),
+                    (HomeTab.dress, Glyph.sticker, 'Dress up'),
+                  ])
+                    RailItem(glyph, label, on: tab == t, onTap: () => _go(t)),
+                  if (!plan.hasTill)
+                    RailItem(
+                      Glyph.plus,
+                      'Add',
+                      on: false,
+                      loud: true,
+                      onTap: _till,
+                    ),
+                ],
+              ),
+            ),
+            if (plan.till case final till?)
+              Positioned.fromRect(
+                rect: till,
+                child: Till(
+                  store: _store,
+                  start: _start,
+                  onPrinted: (bill, undo) {
+                    _printed(bill, undo);
+                    if (mounted) setState(() => _start = const TillStart());
+                  },
+                  onDetails: _fullBill,
+                  onMonth: _printMonth,
+                  onSkip: _start.repeat == null
+                      ? null
+                      : () => _skip(_start.repeat!),
+                ),
+              ),
+            Positioned.fromRect(rect: plan.door, child: _door()),
+          ],
+        );
+      },
     );
   }
 }
@@ -372,12 +539,10 @@ class KickPlate extends StatelessWidget {
     required this.tab,
     required this.onTab,
     required this.onAdd,
-    this.showFridge = true,
   });
   final HomeTab tab;
   final ValueChanged<HomeTab> onTab;
   final VoidCallback onAdd;
-  final bool showFridge;
 
   @override
   Widget build(BuildContext context) {
@@ -440,13 +605,13 @@ class KickPlate extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(6, 5, 6, 0),
               child: Row(
                 children: [
-                  if (showFridge) item(HomeTab.fridge, Glyph.fridge, 'Fridge'),
+                  item(HomeTab.fridge, Glyph.fridge, 'Fridge'),
                   item(HomeTab.list, Glyph.list, 'List'),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Press(
                       onTap: onAdd,
-                      label: 'Add something',
+                      label: 'Add a bill or something else',
                       radius: 28,
                       child: const CustomPaint(
                         size: Size(56, 60),

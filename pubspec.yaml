@@ -19,6 +19,14 @@ dependencies:
   firebase_core: ^4.15.0
   firebase_auth: ^6.7.0
   cloud_firestore: ^6.10.0
+  image_picker: ^1.2.3
+  share_plus: ^13.3.1
+  audioplayers: ^6.7.1
+  path_provider: ^2.1.6
+  # Later versions swap a little Java and Swift for native code built through
+  # jni and objective_c. One folder path is not worth that.
+  path_provider_android: '>=2.2.15 <2.3.0'
+  path_provider_foundation: '>=2.4.1 <2.6.0'
 
 dev_dependencies:
   flutter_test:
@@ -29,6 +37,7 @@ flutter:
   uses-material-design: false
   assets:
     - assets/fonts/
+    - assets/sounds/
   fonts:
     - family: Bagel
       fonts:
