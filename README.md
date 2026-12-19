@@ -1,144 +1,104 @@
-# SIZ
+<p align="center">
+  <a href="https://siz-flat.web.app">
+    <picture>
+      <source media="(max-width: 600px)" srcset="docs/hero-tall.svg">
+      <img src="docs/hero.svg" width="830" alt="SIZ in letter magnets on a pistachio green fridge door. Receipts, notes, stickers and chore magnets land on it one by one and swing until they are still.">
+    </picture>
+  </a>
+</p>
 
-The fridge door your flat shares: split bills, take turns with chores and keep one shopping list.
+<h1 align="center">SIZ</h1>
 
-<img src="docs/fridge.png" width="340" alt="A pistachio green fridge door with the name Shanti in letter magnets, till receipts, a sticky note, a holiday photo, stickers and chore magnets">
+<p align="center">The fridge door your flat shares: split bills, take turns with chores and keep one shopping list.</p>
 
-Math is overrated. Trust the app.
+<p align="center"><b><a href="https://siz-flat.web.app">Try it in your browser</a></b> or <a href="https://siz-flat.web.app/?sample">look round a sample flat</a></p>
 
-## What it does
+<p align="center">Aanya, Kabir, Meera and Rohan are made up. Their November is not unusual.</p>
 
-- **Type a bill the way you would text it.** "Momos 600 with Kabir" or "Blinkit 1246, Meera paid" prints as a till receipt while you type, and the receipt goes up on the fridge. Bills you add often are one tap away, and the long form is there for exact amounts, percents and shares.
-- **Bills that come round** go up by themselves: rent, Wi-Fi, the maid. If the amount changes every month, a slip on the door asks for it instead.
-- **Settling up** tears your stub off the receipt. The stub falls, the bill is paid, and you can put it back if you tore too soon.
-- **Settle up** works out the fewest payments that clear every debt in the flat. With a UPI ID saved, it opens your bank app with the amount filled in. UPI does not report back, so SIZ asks you to confirm and never marks a payment as paid by itself. If somebody owes you, or a chore is late, it writes a kind nudge and you send it.
-- **The month in one receipt.** When a month ends, a slip appears on the door. Open it and the printer runs off what the flat spent, where it went, who put the money down, who did the most chores, and who pays whom to finish. Save it or send it as a picture.
-- **Chores** are magnets you flip when they are done. The next turn goes to whoever has put in the least effort lately, not just the next name on a list.
-- **Shopping** is inside. Pull the handle, and the light comes on. Tick off the last thing and SIZ offers to make the bill, with what was bought printed on it.
-- **The door is yours.** Eight colours and four finishes, stickers, spare letters, sticky notes to each other, and your own photos pinned up as prints. Drag anything anywhere. Photos stay on your device, even in a shared flat.
-- **An orderly list** of the same bills, chores and shopping, with search and filters, for when there are sixty receipts and you need one.
-- **An Android home screen widget**, drawn natively in Kotlin as a smaller version of your own fridge.
+<p align="center"><img src="docs/day-01.svg" width="250" alt="A till slip: Sunday 1 November"></p>
+<h3 align="center">A bare door</h3>
+<p align="center">Four people move in. They give the flat a name, and it lands on the fridge in magnets.</p>
+<p align="center">
+  <img src="docs/name.webp" width="300" alt="Shanti is typed on a phone. Each letter drops onto the fridge as a magnet, then the door changes colour.">
+  <img src="docs/bare.webp" width="300" alt="The new door with one note on it: you are all square, no bills yet.">
+</p>
 
-On a laptop it is the whole kitchen. The fridge stands at one end, the pages are taped to the tiles and the printer sits on the worktop.
+<p align="center"><img src="docs/day-06.svg" width="250" alt="A till slip: Friday 6 November"></p>
+<h3 align="center">Momos</h3>
+<p align="center">Aanya types "Momos 600 with Kabir", like a text to a friend. It prints letter by letter, and the receipt goes up on the door.</p>
+<p align="center">
+  <img src="docs/till.webp" width="300" alt="The line is typed into a small till. A receipt prints above it, splits 600 rupees between two people and lands on the fridge.">
+</p>
 
-![The laptop layout: the fridge, a page of bills taped to a pink tiled wall, and a receipt printer on a terrazzo worktop](docs/laptop.png)
+<p align="center"><img src="docs/day-13.svg" width="250" alt="A till slip: Friday 13 November"></p>
+<h3 align="center">Whose turn is it?</h3>
+<p align="center">Chores are magnets. Do one, flip it over. The next turn goes to whoever has done the least lately.<br>Shopping is inside. Pull the handle and the light comes on.</p>
+<p align="center">
+  <img src="docs/chores.webp" width="300" alt="Bins, dishes and bathroom magnets flip over to a tick.">
+  <img src="docs/open.webp" width="300" alt="The fridge door swings open on a lit shopping list. Milk, bread and coffee are ticked off and the door shuts.">
+</p>
 
-A flat holds up to eight people. Amounts are in rupees by default, with Indian digit grouping, and six other currencies are available.
+<p align="center"><img src="docs/day-24.svg" width="250" alt="A till slip: Tuesday 24 November"></p>
+<h3 align="center">Paid</h3>
+<p align="center">Aanya pays Meera back for the fairy lights, pulls the stub, and it tears off and falls.<br>You can catch any paper in the middle of a swing. None of it is a recording.</p>
+<p align="center">
+  <img src="docs/tear.webp" width="300" alt="A receipt is torn along its dotted line. The stub falls away and the receipt swings back up.">
+</p>
 
-## How the interesting part works
+<p align="center"><img src="docs/day-30.svg" width="250" alt="A till slip: the month is over"></p>
+<h3 align="center">November, in one receipt</h3>
+<p align="center">A slip appears on the door. Tap it and the printer runs off what the flat spent, who paid, who cleaned, and who owes whom.</p>
+<p align="center">
+  <img src="docs/month.webp" width="300" alt="The printer runs off a long receipt for November: 61,567 rupees in 12 bills, a rosette for Kabir who did the most chores, and three payments to settle up.">
+</p>
 
-### Paper and magnets
+<h3 align="center">How fourteen IOUs become three payments</h3>
+<p align="center">At the end of November five bills are still open. SIZ adds up what each person is owed, then looks for the fewest payments that clear it all. These are the real numbers from the receipt above.</p>
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/settle-tall.svg">
+    <img src="docs/settle.svg" width="830" alt="Two fridge doors. On the left, fourteen tangled strings between four name magnets. On the right, three arrows: Kabir pays Meera 573, Kabir pays Rohan 170.50 and Aanya pays Rohan 226.">
+  </picture>
+</p>
 
-Each receipt is drawn once to a texture, then stretched over a mesh of 20 rows that hangs from its magnet. While you drag it, the sheet is a damped pendulum: the pin follows your finger through a spring, the paper swings from it, and a second spring bends the lower end so it trails behind. The bottom edge curls off the door, and the shading and shadow come from that same curve. Nothing is a recorded animation, so you can catch a receipt halfway through a swing.
+<p align="center"><i>Math is overrated. Trust the app.</i></p>
 
-Tearing cuts the mesh at the perforation. The tear runs across as you pull, the torn edge is generated per bill, and the stub falls under gravity.
+---
 
-Physics stops as soon as everything is at rest, so a still fridge costs nothing. With reduced motion switched on, things move straight to where they are going.
+### Run it
 
-<img src="docs/tear.png" width="340" alt="A grocery receipt being torn along its perforation, with the stub coming away">
-
-The code is in `lib/fridge`.
-
-### One line into one bill
-
-`lib/engine/quick_add.dart` reads the line. It takes the amount, who paid, who it is for, the day and whether it repeats, and what is left over is the name. It only believes names of people who live in the flat, and it underlines every part it understood, so you can see what it made of the line before you print it. It is a small hand-written reader, not a model, so it works offline and gives the same answer every time.
-
-<img src="docs/till.png" width="340" alt="The till on a phone: a line reading Momos 600 with Kabir on a green display, with the receipt already printed above it">
-
-### Bills that repeat
-
-There is no server to post the rent. Whichever phone is opened first on the day does it. The bill's id is made from the repeat and the date, so if two phones do it at the same moment they write the same bill and not two. A repeat for the 31st lands on the last day of shorter months and goes back to the 31st after.
-
-### The month receipt
-
-It is drawn with the same code as the receipts on the door, at the size it will be shared. Every number comes from the bills and chores themselves, and the tests check that each way of cutting the month adds up to the same total.
-
-<img src="docs/month.png" width="340" alt="A month end receipt for November with a cat at the top, the total the flat spent, and bars for rent, house help, groceries and eating out">
-
-### Money
-
-Everything is counted in whole paise. There are no doubles in the bill engine. If a bill does not divide evenly, the spare paise go to the largest remainders, and ties rotate from bill to bill so the same person is not always a paisa worse off.
-
-Fewest payments is a harder problem than it looks. Paying the biggest debt to the biggest creditor is quick but can need more transfers than necessary. SIZ looks for the largest number of groups that cancel out among themselves, because each such group saves one payment. With eight people that is at most 256 subsets, so it is solved exactly. Above twelve open balances it falls back to the quick method.
-
-The code is in `lib/engine`, in plain Dart with no Flutter imports.
-
-<img src="docs/open.png" width="340" alt="The fridge door open on a lit shopping list, with bought food on the shelves and dashed outlines for what is missing">
-
-## Run it
-
-You need Flutter 3.38 or newer.
+You need Flutter 3.38 or newer. That is the whole setup: by default your flat stays on your device.
 
 ```sh
 flutter pub get
 flutter run
 ```
 
-That is the whole setup. By default the flat is stored on your device and nothing leaves it. To look around first, choose "Look round a sample flat" on the first screen, or add `?sample` to the address on the web. The people in it are made up.
+Built with Flutter and Dart, with the Android widget in Kotlin and Firestore for flats that share one door across phones. [How it works](docs/how-it-works.md) has the paper physics, the money, sharing, tests and the code layout.
 
-For the web, with fonts and the renderer served from your own build:
+<details>
+<summary>What else is on the door</summary>
 
-```sh
-flutter build web --release --no-web-resources-cdn
-```
+- Rent, Wi-Fi and other bills that come round go up by themselves.
+- A flat holds up to eight people. Amounts are in rupees by default, and six other currencies are available.
+- Eight door colours, four finishes, stickers, spare letters, notes and your own photos. Photos stay on your device, even in a shared flat.
+- A plain list of the same bills, chores and shopping, with search, for when there are sixty receipts.
+- An Android home screen widget that looks like your own fridge.
+- On a laptop you get the whole kitchen.
 
-For an Android debug build:
+![The laptop layout: the fridge, a page of bills taped to a pink tiled wall, and a receipt printer on the worktop](docs/laptop.png)
 
-```sh
-flutter build apk --debug
-```
+</details>
 
-The fonts for other scripts, such as Tamil or Bengali, are in the web build as well, so a name in another script never sends a request to Google. To refresh them after a Flutter upgrade, run `dart run tool/fetch_fallback_fonts.dart`. Chinese, Japanese and Korean are left out because of their size.
+<details>
+<summary>Good to know</summary>
 
-## Sharing a flat needs your own Firebase project
+- With a UPI ID saved, SIZ opens your bank app with the amount filled in. UPI does not report back, so SIZ asks you to confirm. It never marks a payment as paid by itself.
+- There is no server to post the rent. The first phone opened on the day does it, and two phones at once still make one bill.
+- The live site runs the shared version, where people join a flat with a code. A build of your own keeps the flat on your device, unless you connect your own Firebase project. [The steps are here](docs/how-it-works.md#sharing-a-flat-needs-your-own-firebase-project).
 
-Several phones can share one fridge live through Firestore. Invites, by code or QR, only work in this mode.
+</details>
 
-1. Create a Firebase project, turn on anonymous sign-in and create a Firestore database.
-2. Publish the rules with `firebase deploy --only firestore:rules --project your-project-id`.
-3. Pass the project settings when you build:
+### Licence
 
-```sh
-flutter run \
-  --dart-define=BACKEND=firebase \
-  --dart-define=FIREBASE_API_KEY=... \
-  --dart-define=FIREBASE_APP_ID=... \
-  --dart-define=FIREBASE_PROJECT_ID=... \
-  --dart-define=FIREBASE_SENDER_ID=...
-```
-
-No keys are stored in this repository.
-
-`firestore.rules` keeps a flat private to the people in it. An invite can only be made by someone who lives there, lasts three days, cannot be listed or edited, and lets a newcomer add themselves and nobody else.
-
-## Tests
-
-```sh
-flutter test
-```
-
-This covers the splitting, settling, rota, repeat and month logic, the line reader, the store, and the main screens at phone, large text and laptop sizes.
-
-The Firestore rules are tested against the local emulator, which needs Java 21 or newer. It never touches a real project:
-
-```sh
-firebase emulators:exec --only firestore --project demo-siz \
-  "node --test test/rules/rules.test.mjs"
-```
-
-## Where things are
-
-- `lib/engine` has the money, splitting, settle up, chore rota, line reader, repeats, month report, UPI and invite code logic.
-- `lib/data` has the repository interface, the on-device version, the Firebase version, the photos that stay on the device and the sample flat.
-- `lib/state` has `FlatStore`, the one thing the screens talk to, handed down with Provider.
-- `lib/fridge` has the door, the paper and magnet physics, the tear, the shelves inside and all the drawings.
-- `lib/till` has the printer, the line you type on and the month receipt.
-- `lib/door` has the stickers, notes and photos you dress the door with, and `lib/kitchen` the room around it on a laptop.
-- `lib/platform` has sound, haptics, the photo picker, sharing and the widget.
-- `lib/screens` and `lib/widgets` have the plainer pages and the controls they share.
-- `android/app/src/main/kotlin` has the home screen widget.
-- `tool/make_icons.dart` draws the app icons from the same cat as the app, and `tool/make_sounds.dart` makes every sound from scratch.
-
-## Licence
-
-MIT, see `LICENSE`. The fonts are Bagel Fat One, Anek Latin, Anek Devanagari, Kalam and VT323, with Noto for other scripts on the web. Each is under the SIL Open Font License, with the licence texts in `assets/fonts`.
+MIT, see [LICENSE](LICENSE). The fonts are Bagel Fat One, Anek Latin, Anek Devanagari, Kalam and VT323, with Noto for other scripts on the web. Each is under the SIL Open Font License, with the licence texts in `assets/fonts`.
