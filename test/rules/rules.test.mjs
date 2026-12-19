@@ -111,6 +111,44 @@ test('outsiders see and change nothing', async () => {
   await no(commit('uEve', patch('flats/f1', { name: 'Mine' }, ['name'])));
 });
 
+test('repeats and pins have to make sense', async () => {
+  const round = {
+    id: 'r1', title: 'Rent', amount: 4800000, paidBy: 'ann', people: ['ann', 'bo'],
+    mode: 'equal', values: {}, every: 'month', day: 1, next: '2027-01-01T00:00:00.000',
+    note: '', ask: false,
+  };
+  const at = 'flats/f1/repeats/r1';
+  await no(commit('uEve', put(at, round)), 'an outsider');
+  await yes(commit('uAnn', put(at, round)));
+  await no(read('uEve', at));
+  await no(commit('uAnn', put(at, { ...round, every: 'minute' })), 'every minute');
+  await no(commit('uAnn', put(at, { ...round, amount: -1 })), 'less than nothing');
+  await no(commit('uAnn', put(at, { ...round, paidBy: 'nobody' })), 'paid by nobody');
+  await yes(commit('uAnn', drop(at)));
+
+  const note = {
+    id: 'n1', kind: 'note', by: 'ann', at: '2026-12-18T10:00:00.000', text: 'Gone for milk',
+    art: '', tint: 1, to: null,
+  };
+  const pin = 'flats/f1/pins/n1';
+  await no(commit('uEve', put(pin, note)), 'an outsider');
+  await yes(commit('uAnn', put(pin, note)));
+  await no(read('uEve', pin));
+  await no(commit('uAnn', put(pin, { ...note, text: 'x'.repeat(201) })), 'an essay');
+  await no(commit('uAnn', put(pin, { ...note, kind: 'photo' })), 'photos stay on the phone');
+  await no(commit('uAnn', put(pin, { ...note, photo: 'data' })), 'nothing extra');
+  await yes(commit('uAnn', drop(pin)));
+});
+
+test('the door finish and what was bought', async () => {
+  await yes(commit('uAnn', patch('flats/f1', { finish: 'speckled' }, ['finish'])));
+  await no(commit('uAnn', patch('flats/f1', { finish: 'x'.repeat(21) }, ['finish'])));
+  const milk = bill({ id: 'b9', items: ['Milk', 'Eggs'], repeatOf: null });
+  await yes(commit('uAnn', put('flats/f1/bills/b9', milk)));
+  await no(commit('uAnn', put('flats/f1/bills/b9', { ...milk, items: 'Milk' })));
+  await yes(commit('uAnn', drop('flats/f1/bills/b9')));
+});
+
 test('bills and payments have to make sense', async () => {
   await yes(commit('uAnn', put('flats/f1/bills/b1', bill())));
   await no(commit('uAnn', put('flats/f1/bills/b1', bill({ amount: -5 }))));

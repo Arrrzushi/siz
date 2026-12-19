@@ -24,6 +24,7 @@ service cloud.firestore {
     function validFlat(f) {
       return shortText(f.name, 40)
         && shortText(f.enamel, 20)
+        && shortText(f.get('finish', 'gloss'), 20)
         && shortText(f.currency, 3)
         && f.members is map
         && f.memberUids is list
@@ -87,6 +88,8 @@ service cloud.firestore {
           && request.resource.data.amount is int
           && request.resource.data.amount > 0
           && request.resource.data.shares is map
+          && request.resource.data.get('items', []) is list
+          && request.resource.data.get('items', []).size() <= 100
           && request.resource.data.paidBy in flatDoc(flatId).members;
       }
 
@@ -126,6 +129,34 @@ service cloud.firestore {
         allow create, update: if lives(flatId)
           && request.resource.data.id == id
           && shortText(request.resource.data.name, 60);
+      }
+
+      // A bill that comes round by itself. Amount is what it was last time.
+      match /repeats/{id} {
+        allow read, delete: if lives(flatId);
+        allow create, update: if lives(flatId)
+          && request.resource.data.id == id
+          && shortText(request.resource.data.title, 80)
+          && request.resource.data.amount is int
+          && request.resource.data.amount >= 0
+          && request.resource.data.every in ['week', 'month']
+          && request.resource.data.day is int
+          && request.resource.data.people is list
+          && request.resource.data.people.size() <= 50
+          && request.resource.data.paidBy in flatDoc(flatId).members;
+      }
+
+      // Notes, stickers and spare letters. Photos never leave the phone, so
+      // there is no place for them here.
+      match /pins/{id} {
+        allow read, delete: if lives(flatId);
+        allow create, update: if lives(flatId)
+          && request.resource.data.keys().hasOnly(['id', 'kind', 'by', 'at', 'text', 'art', 'tint', 'to'])
+          && request.resource.data.id == id
+          && request.resource.data.kind in ['note', 'sticker', 'letter']
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 200
+          && request.resource.data.by in flatDoc(flatId).members;
       }
 
       match /door/{id} {
