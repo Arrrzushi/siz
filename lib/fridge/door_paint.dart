@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -15,8 +16,9 @@ Rect handleRect(Size door) {
 
 /// The enamel itself. Nothing here moves, so it paints once.
 class DoorPainter extends CustomPainter {
-  const DoorPainter(this.enamel);
+  const DoorPainter(this.enamel, {this.finish = Finish.gloss});
   final Enamel enamel;
+  final Finish finish;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -39,8 +41,12 @@ class DoorPainter extends CustomPainter {
           [0, .38, 1],
         ),
     );
+    if (finish == Finish.twoTone) _lower(canvas, size);
+    if (finish == Finish.speckled) specks(canvas, size);
+    if (finish == Finish.brushed) _brush(canvas, size);
     // The door is pressed steel: slightly domed, so it darkens at the sides
     // and carries one tall soft highlight near the hinge.
+    final soft = finish == Finish.brushed ? .55 : 1.0;
     canvas.drawRect(
       rect,
       Paint()
@@ -51,7 +57,7 @@ class DoorPainter extends CustomPainter {
             enamel.deep.withValues(alpha: .6),
             enamel.deep.withValues(alpha: .1),
             const Color(0x00FFFFFF),
-            enamel.light.withValues(alpha: .85),
+            enamel.light.withValues(alpha: .85 * soft),
             const Color(0x00FFFFFF),
             const Color(0x00FFFFFF),
             enamel.deep.withValues(alpha: .14),
@@ -60,7 +66,7 @@ class DoorPainter extends CustomPainter {
           [0, .035, .06, .115, .24, .84, .95, 1],
         ),
     );
-    _window(canvas, size);
+    if (finish != Finish.brushed) _window(canvas, size);
     // Lit top edge and shaded bottom edge of the pressing.
     canvas.drawRRect(
       door.deflate(1.4),
@@ -82,6 +88,110 @@ class DoorPainter extends CustomPainter {
     canvas.restore();
     _badge(canvas, size);
     _handle(canvas, handleRect(size));
+  }
+
+  /// A white lower door under a chrome strip, as on fridges from the fifties.
+  void _lower(Canvas canvas, Size size) {
+    final y = (size.height * .675).roundToDouble();
+    final r = Rect.fromLTRB(0, y, size.width, size.height);
+    canvas.drawRect(
+      r,
+      Paint()
+        ..shader = ui.Gradient.linear(r.topCenter, r.bottomCenter, [
+          const Color(0xFFFBFCFA),
+          Color.lerp(const Color(0xFFF3F5F2), enamel.light, .25)!,
+          Color.lerp(const Color(0xFFDADFDD), enamel.base, .3)!,
+        ], [0, .6, 1]),
+    );
+    final strip = Rect.fromLTWH(0, y - 6, size.width, 12);
+    canvas.drawRect(
+      strip.shift(const Offset(0, 5)),
+      Paint()
+        ..color = const Color(0x4D161A3C)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.drawRect(
+      strip,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          strip.topCenter,
+          strip.bottomCenter,
+          chromeColors,
+          chromeStops,
+        ),
+    );
+  }
+
+  /// Enamel mug speckle, flicked on with a brush. Same seed every time.
+  void specks(Canvas canvas, Size size) {
+    final r = math.Random(7);
+    final dark = enamel.base.computeLuminance() < .3;
+    final main = dark ? const Color(0xFFFFFFFF) : Color.lerp(enamel.deep, ink, .45)!;
+    final other = dark ? enamel.light : const Color(0xFFFFFFFF);
+    final n = (size.width * size.height / 430).round().clamp(200, 2600);
+    for (final (width, share, color, alpha) in [
+      (1.3, .5, main, .5),
+      (2.2, .3, main, .55),
+      (3.6, .09, main, .5),
+      (1.8, .25, other, .75),
+    ]) {
+      final points = [
+        for (var i = 0; i < n * share; i++)
+          Offset(r.nextDouble() * size.width, r.nextDouble() * size.height),
+      ];
+      canvas.drawPoints(
+        ui.PointMode.points,
+        points,
+        Paint()
+          ..color = color.withValues(alpha: alpha)
+          ..strokeWidth = width
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  /// Fine scratches up and down, and the broad soft bands they make of light.
+  void _brush(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset.zero,
+          Offset(size.width, size.height * .12),
+          [
+            const Color(0x00FFFFFF),
+            const Color(0x66FFFFFF),
+            enamel.deep.withValues(alpha: .18),
+            const Color(0x47FFFFFF),
+            enamel.deep.withValues(alpha: .24),
+            const Color(0x2EFFFFFF),
+          ],
+          const [0, .2, .42, .62, .82, 1],
+        ),
+    );
+    final r = math.Random(11);
+    for (final (color, share) in [
+      (const Color(0x2BFFFFFF), 1.1),
+      (enamel.deep.withValues(alpha: .16), 1.0),
+      (const Color(0x4DFFFFFF), .25),
+    ]) {
+      final lines = <Offset>[];
+      for (var i = 0; i < size.width * share; i++) {
+        final x = r.nextDouble() * size.width;
+        final y = r.nextDouble() * size.height * 1.2 - size.height * .2;
+        final long = size.height * (.12 + r.nextDouble() * .5);
+        lines
+          ..add(Offset(x, y))
+          ..add(Offset(x, y + long));
+      }
+      canvas.drawPoints(
+        ui.PointMode.lines,
+        lines,
+        Paint()
+          ..color = color
+          ..strokeWidth = .8,
+      );
+    }
   }
 
   /// The kitchen window, stretched by the curve of the door.
@@ -218,35 +328,6 @@ class DoorPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(DoorPainter old) => old.enamel != enamel;
-}
-
-/// Tiled wall and the fridge body that shows when the door swings away.
-class WallPainter extends CustomPainter {
-  const WallPainter(this.enamel);
-  final Enamel enamel;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = enamel.wall);
-    const tile = 58.0;
-    final light = Paint()
-      ..color = const Color(0x8CFFFFFF)
-      ..strokeWidth = 2.2;
-    final dark = Paint()
-      ..color = Color.lerp(enamel.wall, ink, .12)!
-      ..strokeWidth = 1;
-    final startX = (size.width / 2) % tile;
-    for (var x = startX - tile; x < size.width + tile; x += tile) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), light);
-      canvas.drawLine(Offset(x + 1.6, 0), Offset(x + 1.6, size.height), dark);
-    }
-    for (var y = 22.0; y < size.height; y += tile) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), light);
-      canvas.drawLine(Offset(0, y + 1.6), Offset(size.width, y + 1.6), dark);
-    }
-  }
-
-  @override
-  bool shouldRepaint(WallPainter old) => old.enamel != enamel;
+  bool shouldRepaint(DoorPainter old) =>
+      old.enamel != enamel || old.finish != finish;
 }

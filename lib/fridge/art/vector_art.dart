@@ -47,6 +47,20 @@ class Art {
     }
   }
 
+  /// Just the outlines, as if painted on a tile with a thin brush.
+  void paintBrushed(Canvas canvas, Color color) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    for (final (path, layer) in _paths) {
+      if (layer.outline) {
+        canvas.drawPath(path, stroke..strokeWidth = (layer.weight ?? line) * .8);
+      }
+    }
+  }
+
   /// Just the outlines, dashed. Used for things that are missing.
   void paintGhost(Canvas canvas, Color color) {
     final stroke = Paint()

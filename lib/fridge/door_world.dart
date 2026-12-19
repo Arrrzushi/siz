@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 
+import '../data/device_box.dart';
 import '../engine/chore_rota.dart';
 import '../engine/money.dart';
 import '../engine/settle_up.dart';
@@ -11,13 +12,35 @@ import '../models/models.dart';
 import '../theme/look.dart';
 import '../theme/words.dart';
 import 'art/chore_art.dart';
+import 'art/sticker_art.dart';
 import 'door_paint.dart';
 import 'hanging.dart';
 import 'magnets.dart';
 import 'paper.dart';
+import 'pinned.dart';
 import 'receipt.dart';
 
-enum DoorKind { letter, note, bill, clip, chore, tag }
+enum DoorKind {
+  letter, note, month, bill, slip, clip, sticky, photo, chore, sticker, loose, tag,
+}
+
+/// What is on the door besides the flat's own bills and chores.
+class DoorExtras {
+  const DoorExtras({
+    this.prints = const [],
+    this.slips = const [],
+    this.month,
+    this.develop,
+  });
+  final List<Photo> prints;
+  final List<Repeat> slips;
+
+  /// A finished month nobody here has read yet: its name and what it came to.
+  final (String name, String total)? month;
+
+  /// The picture for a print, once it is ready.
+  final ui.Image? Function(Photo)? develop;
+}
 
 /// One thing on the door: its body in the physics, its pictures, and what it
 /// stands for.
@@ -50,6 +73,9 @@ class DoorItem {
   String action = '';
   Bill? bill;
   Chore? chore;
+  Pin? sticky;
+  Photo? photo;
+  Repeat? slip;
 
   /// Whether someone has put it here on purpose.
   bool placed = false;
@@ -85,6 +111,14 @@ class DoorWorld extends ChangeNotifier {
   /// Items newly created by [sync] drop onto the door from above.
   bool dropNew = false;
 
+  /// How much of the door, from the top, new things may land on. The rest is
+  /// behind the magnet tin while the door is being dressed.
+  double landing = 1;
+
+  /// Things put down by hand from the magnet tin. They land where they were
+  /// let go, not from above.
+  final Set<String> carried = {};
+
   /// Only the flat's name, for the set-up screen.
   bool lettersOnly = false;
   String _letterLine = '';
@@ -103,7 +137,7 @@ class DoorWorld extends ChangeNotifier {
 
   DoorItem? operator [](String? id) => _items[id];
 
-  int get _topZ => _items.values.fold(
+  int get topZ => _items.values.fold(
     0,
     (m, i) => i.kind == DoorKind.tag ? m : math.max(m, i.z),
   );
@@ -113,7 +147,7 @@ class DoorWorld extends ChangeNotifier {
   /// Returns true when the door changed size and everything was re-placed.
   bool resize(Size next, double pixelRatio, double textScale) {
     final nextZoom =
-        math.min(next.width / 378, next.height / 700).clamp(.9, 1.2) * textScale.clamp(1.0, 1.08);
+        math.min(next.width / 378, next.height / 700).clamp(.9, 1.34) * textScale.clamp(1.0, 1.08);
     final nextScale = (pixelRatio * nextZoom).clamp(1.5, 3.6);
     if (next == size && nextZoom == zoom && nextScale == _scale) return false;
     if (nextScale != _scale || nextZoom != zoom) {
@@ -168,16 +202,23 @@ class DoorWorld extends ChangeNotifier {
     );
   }
 
-  int _chores = 0;
-
-  int _capacity() => 
-      // Plenty of chores take up room too.
-      ((size.width * size.height - 120000) / 65000).floor().clamp(3, 9) -
-      math.min(1, _chores ~/ 5);
+  /// How many bills fit, after everything else that wants the room.
+  int _capacity({required int chores, required int papers}) {
+    final area = size.width * size.height / (zoom * zoom);
+    final least = papers == 0 ? 3 : papers < 3 ? 2 : 1;
+    return ((area - 120000 - papers * 28000) / 65000).floor().clamp(least, 9) -
+        (papers == 0 && chores > 4 ? 1 : 0);
+  }
 
   /// Brings the door in line with the flat. Bodies keep their motion; only
   /// pictures whose words changed are drawn again.
-  void sync(FlatData data, {required String me, required DateTime now}) {
+  void sync(
+    FlatData data, {
+    required String me,
+    required DateTime now,
+    DoorExtras extras = const DoorExtras(),
+    Map<String, Spot>? spots,
+  }) {
     if (size.isEmpty) return;
     final flat = data.flat;
     final keep = <String>{};
@@ -208,7 +249,7 @@ class DoorWorld extends ChangeNotifier {
           pin,
         );
         _items[id] = item;
-        item.z = _topZ + 1;
+        item.z = topZ + 1;
         fresh.add(item);
       } else {
         item
@@ -263,7 +304,7 @@ class DoorWorld extends ChangeNotifier {
     }
 
     if (lettersOnly) {
-      _finishSync(keep, fresh, data.door);
+      _finishSync(keep, fresh, spots ?? data.door);
       return;
     }
 
@@ -289,8 +330,10 @@ class DoorWorld extends ChangeNotifier {
         ..action = 'Open settle up';
     }
 
-    // Bills: what this person can act on first, then newest.
-    final open = data.bills.where((b) => !b.isSettled).toList();
+    // Bills: what this person can act on first, then the last to be put up.
+    // Not by the date on the bill: one that was just printed has to be there.
+    final open = data.bills.where((b) => !b.isSettled).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     bool mine(Bill b) => b.paidBy == me || b.open.containsKey(me);
     final ranked = [...open.where(mine), ...open.where((b) => !mine(b))];
     final paidAt = {for (final p in data.payments) p.id: p.at};
@@ -301,8 +344,13 @@ class DoorWorld extends ChangeNotifier {
         return at != null && now.difference(at).inHours < 24;
       });
     });
-    _chores = data.chores.length;
-    final room = _capacity();
+    final room = _capacity(
+      chores: data.chores.length,
+      papers: extras.prints.length +
+          extras.slips.length +
+          (extras.month == null ? 0 : 1) +
+          data.pins.where((p) => p.kind == PinKind.note).length,
+    );
     final shown = [...ranked, ...justPaid].take(room).toList();
     clipped = math.max(0, ranked.length - room);
     for (final bill in shown) {
@@ -333,6 +381,133 @@ class DoorWorld extends ChangeNotifier {
                   ? 'Paid.'
                   : 'Your share is paid.'}'
           ..action = 'Open the receipt';
+      }
+    }
+
+    if (extras.month case (final name, final total)) {
+      final item = put(
+        'month',
+        DoorKind.month,
+        size: rollSize,
+        pin: rollPin,
+        arm: 62,
+        grip: 500,
+      );
+      if (changed(item, '$name$total')) {
+        item
+          ..front = bakeRoll(month: name, total: total, scale: _scale)
+          ..curl = 1
+          ..label = '$name is over. The flat spent $total'
+          ..action = 'Print the month';
+      }
+    }
+    for (final r in extras.slips.take(3)) {
+      final item = put(
+        'slip_${r.id}',
+        DoorKind.slip,
+        size: slipSize,
+        pin: slipPin,
+        arm: 54,
+        grip: 520,
+      )..slip = r;
+      final payer = flat.mate(r.paidBy);
+      final when = tillDate(r.next);
+      if (changed(item, '${r.title}$when${payer.tint}${payer.name}')) {
+        item
+          ..front = bakeSlip(title: r.title, when: when, scale: _scale)
+          ..plastic = plasticOf(payer.tint)
+          ..initial = payer.initial
+          ..label = '${r.title} has come round again and needs its amount'
+          ..action = 'Fill it in';
+      }
+    }
+
+    // What people put up because they wanted to.
+    for (final p in data.pins) {
+      final by = flat.mate(p.by);
+      switch (p.kind) {
+        case PinKind.note:
+          final to = p.to == null ? null : (p.to == me ? 'You' : flat.mate(p.to!).name);
+          final item = put(
+            'pin_${p.id}',
+            DoorKind.sticky,
+            size: stickySize,
+            pin: stickyPin,
+            arm: 44,
+            stiffness: 300,
+            grip: 640,
+          )..sticky = p;
+          if (changed(item, '${p.text}|$to|${by.name}|${p.tint}')) {
+            item
+              ..front = bakeSticky(
+                text: p.text,
+                to: to,
+                from: by.name,
+                paperTint: p.tint,
+                scale: _scale,
+              )
+              ..curl = .6 + _seed(p.id) * .35
+              ..label = 'Note from ${by.name}${to == null ? '' : ' to $to'}: ${p.text}'
+              ..action = 'Open the note';
+          }
+        case PinKind.sticker:
+          final sticker = Sticker.of(p.art);
+          final item = put(
+            'pin_${p.id}',
+            DoorKind.sticker,
+            size: sticker.size,
+            pin: Offset(sticker.size.width / 2, sticker.size.height * .45),
+            arm: 30,
+            stiffness: 420,
+            grip: 900,
+          )..sticky = p;
+          if (changed(item, p.art)) {
+            item
+              ..front = sticker.bake(_scale)
+              ..shadow = bakeShadow(item.front!, _scale)
+              ..label = '${sticker.label} sticker'
+              ..action = 'Peel it off';
+          }
+        case PinKind.letter:
+          final plastic = plasticOf(p.tint);
+          final magnet = LetterMagnet(p.text.toUpperCase(), plastic, 40);
+          final item = put(
+            'pin_${p.id}',
+            DoorKind.loose,
+            size: magnet.size,
+            pin: Offset(magnet.size.width / 2, magnet.size.height * .42),
+            arm: 30,
+            stiffness: 240,
+            grip: 820,
+          )..sticky = p;
+          if (changed(item, '${p.text}${p.tint}')) {
+            item
+              ..front = magnet.bake(_scale)
+              ..shadow = bakeShadow(item.front!, _scale)
+              ..label = 'Letter magnet ${p.text}'
+              ..action = 'Take it off';
+          }
+      }
+    }
+    for (final p in extras.prints) {
+      final size = printSize(p.width, p.height);
+      final image = extras.develop?.call(p);
+      final item = put(
+        'photo_${p.id}',
+        DoorKind.photo,
+        size: size,
+        pin: Offset(size.width / 2, 12),
+        arm: size.height * .46,
+        stiffness: 12,
+        grip: 520,
+      )..photo = p;
+      if (changed(item, '${p.caption}|${image != null}')) {
+        item
+          ..front = bakePrint(image, size: size, caption: p.caption, scale: _scale)
+          ..plastic = plastics[(_seed(p.id) * plastics.length).floor()]
+          ..curl = .22
+          ..label = p.caption.isEmpty ? 'A photo' : 'A photo, ${p.caption}'
+          ..action = 'Look at it';
       }
     }
 
@@ -426,7 +601,7 @@ class DoorWorld extends ChangeNotifier {
         ..action = 'Open the fridge';
     }
     _hangTag(tag);
-    _finishSync(keep, fresh, data.door);
+    _finishSync(keep, fresh, spots ?? data.door);
   }
 
   void _finishSync(Set<String> keep, List<DoorItem> fresh, Map<String, Spot> door) {
@@ -488,6 +663,9 @@ class DoorWorld extends ChangeNotifier {
       Enamel.powder => const [0, 2, 3, 1],
       Enamel.pink => const [1, 2, 3, 0],
       Enamel.pistachio => const [0, 1, 2, 5],
+      Enamel.tangerine => const [1, 5, 2, 3],
+      Enamel.midnight => const [2, 0, 3, 4],
+      Enamel.steel => const [0, 1, 2, 3],
     })
       plastics[i],
   ];
@@ -533,15 +711,28 @@ class DoorWorld extends ChangeNotifier {
             i.kind == DoorKind.tag)
           i,
     ];
+    // Chores take their rows along the bottom first. They all have words on
+    // them, and paper can overlap a little without anything being lost.
+    int turn(DoorItem i) => switch (i.kind) {
+      DoorKind.note => 0,
+      DoorKind.chore => 1,
+      DoorKind.month || DoorKind.slip => 2,
+      DoorKind.bill => 3,
+      DoorKind.clip => 4,
+      DoorKind.photo => 5,
+      DoorKind.sticky => 6,
+      _ => 7,
+    };
     final rest = fresh.where((i) => !settled.contains(i)).toList()
-      ..sort((a, b) => a.kind.index.compareTo(b.kind.index));
+      ..sort((a, b) => turn(a).compareTo(turn(b)));
     for (final i in rest) {
       i.body.target = _freeSpot(i, settled);
       i.body.rest = switch (i.kind) {
-        DoorKind.bill => (_seed(i.id) - .5) * .13,
+        DoorKind.bill || DoorKind.slip || DoorKind.month => (_seed(i.id) - .5) * .13,
         DoorKind.note => -.04,
         DoorKind.clip => .03,
-        _ => (_seed(i.id) - .5) * .16,
+        DoorKind.chore => (_seed(i.id) - .5) * .1,
+        _ => (_seed(i.id) - .5) * .2,
       };
       settled.add(i);
     }
@@ -552,10 +743,11 @@ class DoorWorld extends ChangeNotifier {
         ..angle = i.body.rest;
       if (dropNew && !still) {
         final r = random ?? math.Random();
+        final carry = carried.remove(i.id);
         i.body
-          ..lift = 1.6
-          ..pin = i.body.target - Offset(0, 46 + r.nextDouble() * 20)
-          ..spin = (r.nextDouble() - .5) * 5
+          ..lift = carry ? 1.1 : 1.6
+          ..pin = i.body.target - Offset(0, carry ? 0 : 46 + r.nextDouble() * 20)
+          ..spin = (r.nextDouble() - .5) * (carry ? 2 : 5)
           ..grab()
           ..held = false;
       }
@@ -619,21 +811,38 @@ class DoorWorld extends ChangeNotifier {
     final s = item.size * zoom, pin = item.pin * zoom;
     final taken = [for (final o in others) restRect(o)];
     final low = item.kind == DoorKind.chore;
+    final small = switch (item.kind) {
+      DoorKind.sticker || DoorKind.loose || DoorKind.sticky || DoorKind.photo => true,
+      _ => false,
+    };
+    // Chores line up in columns, so three names fit side by side on the
+    // narrowest phone.
+    final columns = low ? math.max(2, ((size.width - 8) / s.width).floor()) - 1 : 10;
+    final reach = dropNew ? landing : 1.0;
     var best = keepOnDoor(item, Offset(size.width / 2, size.height / 2));
     var bestCost = double.infinity;
     for (var gy = 0; gy <= 24; gy++) {
-      for (var gx = 0; gx <= 10; gx++) {
+      for (var gx = 0; gx <= columns; gx++) {
         final raw = Offset(
-          10 + pin.dx + (size.width - 20 - s.width) * gx / 10,
+          (low ? 4 : 10) +
+              pin.dx +
+              (size.width - (low ? 8 : 20) - s.width) * gx / columns,
           8 + pin.dy + (size.height - 16 - s.height) * gy / 24,
         );
         final p = keepOnDoor(item, raw);
         final r = restRect(item, p);
+        if (small && r.bottom > size.height * reach && gy > 0) continue;
         var cost = 0.0;
-        for (final t in taken) {
+        for (final (n, t) in taken.indexed) {
           final hit = r.intersect(t);
           if (hit.width > 0 && hit.height > 0) {
-            cost += hit.width * hit.height / (s.width * s.height) * 100;
+            final covered = hit.width * hit.height / (s.width * s.height);
+            // Covering someone's name is worse than overlapping paper.
+            cost += covered *
+                switch (others[n].kind) {
+                  DoorKind.chore || DoorKind.letter || DoorKind.tag => 260,
+                  _ => 100,
+                };
           }
         }
         final down = p.dy / size.height;
@@ -662,14 +871,14 @@ class DoorWorld extends ChangeNotifier {
   DoorItem? hit(Offset p) {
     for (final i in painted.reversed) {
       final local = i.body.toLocal(p) / zoom + i.pin;
-      final reach = i.kind == DoorKind.letter ? 5.0 : 2.0;
+      final reach = i.kind == DoorKind.letter || i.kind == DoorKind.loose ? 5.0 : 2.0;
       if ((Offset.zero & i.size).inflate(reach).contains(local)) return i;
     }
     return null;
   }
 
   void grab(DoorItem i) {
-    i.z = _topZ + 1;
+    i.z = topZ + 1;
     i.body.grab();
     notifyListeners();
   }
@@ -681,8 +890,11 @@ class DoorWorld extends ChangeNotifier {
   void drop(DoorItem i, Offset flick) {
     i
       ..placed = true
-      ..body.rest = i.kind == DoorKind.letter
-          ? (i.body.angle * .5).clamp(-.28, .28)
+      ..body.rest = switch (i.kind) {
+          DoorKind.letter || DoorKind.loose || DoorKind.sticker => true,
+          _ => false,
+        }
+          ? (i.body.angle * .5 + ((random ?? math.Random()).nextDouble() - .5) * .1).clamp(-.3, .3)
           : (i.body.angle * .16 + ((random ?? math.Random()).nextDouble() - .5) * .07)
                 .clamp(-.11, .11);
     i.body.release(flick, (p) => keepOnDoor(i, p));
@@ -756,6 +968,10 @@ class DoorItemsPainter extends CustomPainter {
     switch (i.kind) {
       case DoorKind.bill:
       case DoorKind.note:
+      case DoorKind.month:
+      case DoorKind.slip:
+      case DoorKind.sticky:
+      case DoorKind.photo:
         final sheet = HangingSheet(
           size: i.size,
           pin: i.pin,
@@ -764,12 +980,22 @@ class DoorItemsPainter extends CustomPainter {
           lift: b.lift,
         )..paintShadow(canvas);
         sheet.paint(canvas, front);
-        if (i.kind == DoorKind.note) {
-          paintCatMagnet(canvas, const Offset(0, 4), 29);
-        } else {
-          paintButtonMagnet(canvas, Offset.zero, 14, i.plastic, i.initial);
+        switch (i.kind) {
+          case DoorKind.note:
+            paintCatMagnet(canvas, const Offset(0, 4), 29);
+          case DoorKind.month:
+            paintButtonMagnet(canvas, Offset.zero, 14, plastics[0], '');
+          case DoorKind.sticky:
+            // Held by its own glue.
+            break;
+          case DoorKind.photo:
+            paintButtonMagnet(canvas, Offset.zero, 11, i.plastic, '');
+          default:
+            paintButtonMagnet(canvas, Offset.zero, 14, i.plastic, i.initial);
         }
       case DoorKind.letter:
+      case DoorKind.loose:
+      case DoorKind.sticker:
       case DoorKind.clip:
       case DoorKind.tag:
         _shadow(canvas, i, lift);
@@ -792,7 +1018,9 @@ class DoorItemsPainter extends CustomPainter {
     if (s == null) return;
     final up = lift.clamp(0.0, 1.6);
     canvas.save();
-    canvas.translate(1.2 + up * 8, 3.6 + up * 17);
+    // Vinyl lies flat on the steel; magnets stand a few millimetres off it.
+    final flat = i.kind == DoorKind.sticker;
+    canvas.translate((flat ? .3 : 1.2) + up * 8, (flat ? .9 : 3.6) + up * 17);
     // Follows the magnet round, so the back casts a mirrored shadow.
     var squeeze = 1.0;
     if (i.kind == DoorKind.chore) {
@@ -801,7 +1029,7 @@ class DoorItemsPainter extends CustomPainter {
     }
     canvas.scale(squeeze * (1 + up * .05), 1 + up * .05);
     canvas.translate(-i.pin.dx - shadowRoom, -i.pin.dy - shadowRoom);
-    s.paintFlat(canvas, opacity: 1 - up * .3);
+    s.paintFlat(canvas, opacity: (flat ? .5 : 1) - up * (flat ? -.2 : .3));
     canvas.restore();
   }
 

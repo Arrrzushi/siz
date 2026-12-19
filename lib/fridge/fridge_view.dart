@@ -7,15 +7,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../data/device_box.dart';
+import '../door/dress.dart' show DressItem, doorFullWords;
+import '../engine/money.dart';
 import '../models/models.dart';
 import '../state/flat_store.dart';
 import '../theme/look.dart';
+import '../theme/words.dart';
 import '../widgets/controls.dart';
 import 'door_paint.dart';
 import 'door_world.dart';
 import 'hanging.dart';
 import 'interior.dart';
 import '../platform/haptics.dart';
+import '../platform/sounds.dart';
+import 'darkroom.dart';
 
 /// Lets the rest of the app open and shut the door.
 class FridgeController extends ChangeNotifier {
@@ -24,6 +30,15 @@ class FridgeController extends ChangeNotifier {
   set open(bool v) {
     if (v == _open) return;
     _open = v;
+    notifyListeners();
+  }
+
+  /// How much of the door can be seen above whatever covers its foot.
+  double _landing = 1;
+  double get landing => _landing;
+  set landing(double v) {
+    if (v == _landing) return;
+    _landing = v;
     notifyListeners();
   }
 }
@@ -39,6 +54,10 @@ class FridgeView extends StatefulWidget {
     required this.onNote,
     required this.onClip,
     required this.onShoppingBill,
+    required this.onSticky,
+    required this.onPhoto,
+    required this.onSlip,
+    required this.onMonth,
   });
 
   final FlatStore store;
@@ -47,6 +66,10 @@ class FridgeView extends StatefulWidget {
   final VoidCallback onNote;
   final VoidCallback onClip;
   final VoidCallback onShoppingBill;
+  final void Function(Pin) onSticky;
+  final void Function(Photo) onPhoto;
+  final void Function(Repeat) onSlip;
+  final void Function(DateTime) onMonth;
 
   @override
   State<FridgeView> createState() => _FridgeViewState();
@@ -59,8 +82,12 @@ class _FridgeViewState extends State<FridgeView>
   static const double _wide = 1.345;
 
   late final DoorWorld _world = DoorWorld(
-    onClack: () => Haptics.medium(),
+    onClack: () {
+      Haptics.medium();
+      Sounds.play(Sound.clack, level: .55 + math.Random().nextDouble() * .25);
+    },
   );
+  late Darkroom _darkroom = Darkroom.of(_store.device);
   late final Ticker _ticker;
   final Spring _door = Spring(0, stiffness: 62, damping: 12.5);
   final ValueNotifier<double> _swing = ValueNotifier(0);
@@ -82,6 +109,8 @@ class _FridgeViewState extends State<FridgeView>
     _ticker = createTicker(_tick);
     _store.addListener(_sync);
     widget.controller.addListener(_follow);
+    _world.landing = widget.controller.landing;
+    _darkroom.addListener(_sync);
     _focus.addListener(_focusChanged);
   }
 
@@ -91,6 +120,8 @@ class _FridgeViewState extends State<FridgeView>
     if (old.store != widget.store) {
       old.store.removeListener(_sync);
       widget.store.addListener(_sync);
+      _darkroom.removeListener(_sync);
+      _darkroom = Darkroom.of(_store.device)..addListener(_sync);
     }
     if (old.controller != widget.controller) {
       old.controller.removeListener(_follow);
@@ -109,6 +140,7 @@ class _FridgeViewState extends State<FridgeView>
   @override
   void dispose() {
     _store.removeListener(_sync);
+    _darkroom.removeListener(_sync);
     widget.controller.removeListener(_follow);
     _ticker.dispose();
     _focus.dispose();
@@ -120,8 +152,29 @@ class _FridgeViewState extends State<FridgeView>
 
   void _sync() {
     if (!_store.hasFlat) return;
-    _world.sync(_store.data, me: _store.me, now: _store.now);
+    _fill();
     _wake();
+  }
+
+  void _fill() {
+    final month = _store.unreadMonth;
+    _world.sync(
+      _store.data,
+      me: _store.me,
+      now: _store.now,
+      spots: _store.spots,
+      extras: DoorExtras(
+        prints: _store.prints,
+        slips: _store.slips,
+        develop: (p) => _darkroom[p],
+        month: month == null
+            ? null
+            : (
+                monthTitle(month.month, month.month),
+                formatMoney(month.total, _store.currency, receipt: true),
+              ),
+      ),
+    );
   }
 
   void _wake() {
@@ -142,7 +195,10 @@ class _FridgeViewState extends State<FridgeView>
       if (_door.step(dt)) moving = true;
       if (_door.value < 0) {
         // The seal: it hits the frame and stays.
-        if (_door.speed.abs() > .5) Haptics.medium();
+        if (_door.speed.abs() > .5) {
+          Haptics.medium();
+          Sounds.play(Sound.shut, level: (_door.speed.abs() / 6).clamp(.25, 1));
+        }
         _door.speed *= -.12;
         _door.value = 0;
       }
@@ -177,9 +233,11 @@ class _FridgeViewState extends State<FridgeView>
   // Door ---------------------------------------------------------------------
 
   void _follow() {
+    _world.landing = widget.controller.landing;
     final to = widget.controller.open ? 1.0 : 0.0;
     if (_door.target == to) return;
     _door.target = to;
+    if (to == 1 && _door.value < .05) _pop();
     if (_reduced) {
       _door.jump(to);
       _swing.value = to;
@@ -188,8 +246,13 @@ class _FridgeViewState extends State<FridgeView>
     setState(() {});
   }
 
+  void _pop() {
+    Haptics.medium();
+    Sounds.play(Sound.pop);
+  }
+
   void _setOpen(bool open) {
-    if (open && _door.value < .05) Haptics.medium();
+    if (open && _door.value < .05) _pop();
     _door.target = open ? 1 : 0;
     widget.controller.open = open;
     if (_reduced) {
@@ -223,7 +286,7 @@ class _FridgeViewState extends State<FridgeView>
     final pull = _pull;
     if (pull != null && pull.pointer == e.pointer) {
       pull.track(e);
-      if (pull.popped) Haptics.medium();
+      if (pull.popped) _pop();
       return;
     }
     final hand = _hands[e.pointer];
@@ -234,6 +297,7 @@ class _FridgeViewState extends State<FridgeView>
       hand.dragging = true;
       _world.grab(hand.item);
       Haptics.tick();
+      Sounds.play(Sound.paper, level: .8);
     }
     _world.dragTo(hand.item, e.localPosition + hand.offset);
     if (_reduced) {
@@ -284,10 +348,63 @@ class _FridgeViewState extends State<FridgeView>
       case DoorKind.chore:
         Haptics.light();
         _flip(item.chore!);
+      case DoorKind.slip:
+        widget.onSlip(item.slip!);
+      case DoorKind.month:
+        final month = _store.unreadMonth;
+        if (month != null) widget.onMonth(month.month);
+      case DoorKind.sticky:
+        widget.onSticky(item.sticky!);
+      case DoorKind.photo:
+        widget.onPhoto(item.photo!);
+      case DoorKind.sticker:
+      case DoorKind.loose:
+        item.body.spin += item.body.angle > 0 ? -2.4 : 2.4;
+        _offerPeel(item);
       case DoorKind.letter:
         item.body.spin += item.body.angle > 0 ? -3.4 : 3.4;
     }
     _wake();
+  }
+
+  final GlobalKey _face = GlobalKey(debugLabel: 'door face');
+
+  /// Something from the tin, let go of over the door.
+  void _dressed(DressItem d, Offset global, Size size) {
+    final box = _face.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    if (_store.doorIsFull) return say(context, doorFullWords);
+    final at = box.globalToLocal(global);
+    final pin = _store.newPin(d.kind, text: d.text, art: d.art, tint: d.tint);
+    final id = 'pin_${pin.id}';
+    _world.carried.add(id);
+    unawaited(
+      _store.savePins(
+        [pin],
+        at: [
+          Spot(
+            id: id,
+            x: (at.dx / size.width).clamp(0, 1),
+            y: (at.dy / size.height).clamp(0, 1),
+            tilt: (math.Random().nextDouble() - .5) * .3,
+            z: _world.topZ + 1,
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _offerPeel(DoorItem item) {
+    final pin = item.sticky!;
+    say(
+      context,
+      pin.kind == PinKind.letter ? 'Letter magnet ${pin.text}.' : item.label,
+      action: pin.kind == PinKind.letter ? 'Take it off' : 'Peel it off',
+      onAction: () async {
+        final undo = await _store.removePin(pin);
+        if (mounted) say(context, 'Gone.', action: 'Undo', onAction: () => unawaited(undo()));
+      },
+    );
   }
 
   void _flip(Chore chore) {
@@ -368,10 +485,9 @@ class _FridgeViewState extends State<FridgeView>
         final size = box.biggest;
         final text = MediaQuery.textScalerOf(context).scale(16) / 16;
         if (_world.resize(size, MediaQuery.devicePixelRatioOf(context), text)) {
-          _world
-            ..sync(_store.data, me: _store.me, now: _store.now)
-            // From here on, anything new is put up by hand.
-            ..dropNew = true;
+          _fill();
+          // From here on, anything new is put up by hand.
+          _world.dropNew = true;
         }
         final open = _door.target > .5;
         return Stack(
@@ -441,7 +557,9 @@ class _FridgeViewState extends State<FridgeView>
       child: Stack(
         children: [
           Positioned.fill(
-            child: RepaintBoundary(child: CustomPaint(painter: DoorPainter(enamel))),
+            child: RepaintBoundary(child: CustomPaint(
+                painter: DoorPainter(enamel, finish: Finish.of(_store.flat.finish)),
+              )),
           ),
           Positioned.fill(
             child: ExcludeSemantics(
@@ -505,15 +623,20 @@ class _FridgeViewState extends State<FridgeView>
                 Positioned.fill(
                   child: Transform(
                     transform: hinge,
-                    child: Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: (e) => _downOn(e, size),
-                      onPointerMove: _moveOn,
-                      onPointerUp: _upOn,
-                      onPointerCancel: _upOn,
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.grab,
-                        child: child,
+                    child: DragTarget<DressItem>(
+                      key: _face,
+                      onWillAcceptWithDetails: (_) => !open,
+                      onAcceptWithDetails: (d) => _dressed(d.data, d.offset, size),
+                      builder: (context, over, _) => Listener(
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: (e) => _downOn(e, size),
+                        onPointerMove: _moveOn,
+                        onPointerUp: _upOn,
+                        onPointerCancel: _upOn,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.grab,
+                          child: child,
+                        ),
                       ),
                     ),
                   ),

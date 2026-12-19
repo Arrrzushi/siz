@@ -443,7 +443,7 @@ class _CrisperState extends State<_Crisper> {
             child: Wrap(
               spacing: 18,
               children: [
-                LinkButton(label: 'Add the bill', onTap: widget.onAddBill),
+                LinkButton(label: 'Make the bill', onTap: widget.onAddBill),
                 LinkButton(label: 'Clear what is bought', onTap: widget.onClear),
               ],
             ),

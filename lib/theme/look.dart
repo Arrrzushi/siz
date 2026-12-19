@@ -17,7 +17,10 @@ enum Enamel {
   butter('Butter', Color(0xFFF6D26A), Color(0xFFFFEBA8), Color(0xFFC79A2E), Color(0xFFCBE2E8), Color(0xFFFCF4D8)),
   tomato('Tomato', Color(0xFFD9452F), Color(0xFFF2755C), Color(0xFF92261A), Color(0xFFD5E6DC), Color(0xFFFBE9E5)),
   powder('Powder blue', Color(0xFFA3C6DF), Color(0xFFD0E5F3), Color(0xFF668FB0), Color(0xFFFBE3AE), Color(0xFFE8F1F7)),
-  pink('Pink', Color(0xFFF2A9BC), Color(0xFFFCD2DC), Color(0xFFC06C86), Color(0xFFCFE3CF), Color(0xFFFCEBEF));
+  pink('Pink', Color(0xFFF2A9BC), Color(0xFFFCD2DC), Color(0xFFC06C86), Color(0xFFCFE3CF), Color(0xFFFCEBEF)),
+  tangerine('Tangerine', Color(0xFFF08A3C), Color(0xFFFFBE85), Color(0xFFB0561B), Color(0xFFCBE5E6), Color(0xFFEAF4F4)),
+  midnight('Midnight', Color(0xFF34427F), Color(0xFF6C7CC0), Color(0xFF1A2350), Color(0xFFF6E0A4), Color(0xFFE9ECF7)),
+  steel('Steel', Color(0xFFBAC4CD), Color(0xFFE6EBEF), Color(0xFF78848F), Color(0xFFF6CFC7), Color(0xFFEDF0F3));
 
   const Enamel(this.label, this.base, this.light, this.deep, this.wall, this.page);
   final String label;
@@ -30,6 +33,28 @@ enum Enamel {
   static Enamel of(String? name) =>
       values.firstWhere((e) => e.name == name, orElse: () => pistachio);
 }
+
+/// How the enamel is finished.
+enum Finish {
+  gloss('Gloss'),
+  speckled('Speckled'),
+  twoTone('Two-tone'),
+  brushed('Brushed');
+
+  const Finish(this.label);
+  final String label;
+
+  static Finish of(String? name) =>
+      values.firstWhere((f) => f.name == name, orElse: () => gloss);
+}
+
+/// Sticky note paper: face, then the shaded strip where the glue is.
+const List<(String, Color, Color)> notePapers = [
+  ('Yellow', Color(0xFFFFE480), Color(0xFFF3D25F)),
+  ('Pink', Color(0xFFFFBECB), Color(0xFFF2A5B5)),
+  ('Aqua', Color(0xFFB4E5E1), Color(0xFF9AD3CE)),
+  ('Green', Color(0xFFD3EBA4), Color(0xFFBFDB88)),
+];
 
 /// Magnet plastic. A flatmate is one of these everywhere in the app, always
 /// with their initial, so colour is never the only clue.

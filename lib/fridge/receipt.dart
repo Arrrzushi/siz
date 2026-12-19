@@ -29,6 +29,7 @@ class ReceiptText {
     required this.stubLabel,
     required this.stubAmount,
     required this.paid,
+    this.items = const [],
   });
 
   final String id;
@@ -38,6 +39,9 @@ class ReceiptText {
   final List<TillLine> lines;
   final String total;
   final String note;
+
+  /// What was bought, if it came from the shopping list.
+  final List<String> items;
 
   /// Null once there is nothing left for this person to tear off.
   final String? stubLabel;
@@ -79,18 +83,66 @@ class ReceiptText {
           : null,
       stubAmount: till(mine ?? owedToMe),
       paid: bill.isSettled,
+      items: bill.items,
+    );
+  }
+
+  /// What the till shows while a line is still being typed. Missing pieces are
+  /// left as dashes, and an even split takes one line instead of eight.
+  factory ReceiptText.draft({
+    required String id,
+    required String title,
+    required DateTime on,
+    required String payer,
+    required Flat flat,
+    required String me,
+    Bill? bill,
+    String note = '',
+    List<String> items = const [],
+    bool everyLine = false,
+  }) {
+    final c = flat.currency;
+    String plain(int v) => formatMoney(v, c, symbol: false, exact: true);
+    final shares = {...?bill?.shares}..removeWhere((_, v) => v == 0);
+    final low = shares.values.fold<int?>(null, (m, v) => m == null || v < m ? v : m) ?? 0;
+    final even = shares.values.every((v) => v - low <= 1);
+    return ReceiptText(
+      id: id,
+      title: title.isEmpty ? '. . . . . .' : title,
+      date: tillDate(on),
+      payer: 'Paid by ${payer == me ? 'you' : flat.mate(payer).name}',
+      lines: shares.isEmpty
+          ? const []
+          : even && !everyLine && shares.length > 2
+          ? [TillLine('${shares.length} x', plain(low))]
+          : [
+              for (final e in shares.entries)
+                TillLine(e.key == me ? 'You' : flat.mate(e.key).name, plain(e.value)),
+            ],
+      total: bill == null ? '-----' : formatMoney(bill.amount, c, receipt: true, exact: true),
+      note: note,
+      stubLabel: null,
+      stubAmount: '',
+      paid: false,
+      items: items,
     );
   }
 
   String get key =>
       '$title|$date|$payer|${lines.map((l) => '${l.left}${l.right}${l.ticked}').join()}'
-      '|$total|$note|$stubLabel|$stubAmount|$paid';
+      '|$total|$note|$stubLabel|$stubAmount|$paid|${items.join(',')}';
 }
 
 /// Lays out and draws a receipt at a given width. The small one for the door
 /// leaves out the line for each person.
 class ReceiptSheet {
-  ReceiptSheet(this.text, {required this.width, required this.large, this.zoom = 1}) {
+  ReceiptSheet(
+    this.text, {
+    required this.width,
+    required this.large,
+    this.zoom = 1,
+    this.top,
+  }) {
     _layout();
   }
 
@@ -98,6 +150,9 @@ class ReceiptSheet {
   final double width;
   final bool large;
   final double zoom;
+
+  /// Where the printing starts. Normally it leaves room for the magnet.
+  final double? top;
 
   /// The magnet sits here.
   Offset get pin => Offset(width / 2, large ? 18 : 13);
@@ -135,7 +190,7 @@ class ReceiptSheet {
 
   void _layout() {
     final s = large ? 21.0 : 16.0;
-    var y = large ? 44.0 : 29.0;
+    var y = top ?? (large ? 44.0 : 29.0);
 
     void centre(TextPainter p, double gap) {
       final top = y;
@@ -206,7 +261,19 @@ class ReceiptSheet {
     centre(_type(text.date, size: s), large ? 4 : 1);
     centre(_type(text.payer, size: s), large ? 14 : 6);
     rule(large ? 12 : 6);
-    if (large) {
+    if (text.items.isNotEmpty) {
+      final list = text.items.join(', ');
+      final p = _type(
+        '${list[0].toUpperCase()}${list.substring(1).toLowerCase()}',
+        size: large ? 19 : 14.5,
+        lines: large ? 6 : 2,
+      );
+      final top = y;
+      _ops.add((c) => p.paint(c, Offset(_m, top)));
+      y += p.height + (large ? 10 : 5);
+      rule(large ? 12 : 5);
+    }
+    if (large && text.lines.isNotEmpty) {
       for (final l in text.lines) {
         pair(l.left, l.right, s, ticked: l.ticked);
       }

@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../engine/money.dart';
+import '../data/device_box.dart';
+import '../door/note_editor.dart';
 import '../engine/upi.dart';
 import '../models/models.dart';
 import '../state/flat_store.dart';
@@ -15,6 +18,9 @@ import 'art/glyphs.dart';
 import 'receipt.dart';
 import 'tear.dart';
 import '../platform/haptics.dart';
+import '../platform/photos.dart';
+import '../platform/sounds.dart';
+import 'darkroom.dart';
 
 /// Takes a receipt off the door to read it, and to tear its stub.
 Future<void> showReceipt(
@@ -123,7 +129,10 @@ class _ReceiptViewState extends State<ReceiptView>
 
   void _tickHoles() {
     final n = _tear!.holesTorn;
-    if (n > _holes) Haptics.tick();
+    if (n > _holes) {
+      Haptics.tick();
+      Sounds.play(Sound.hole, level: .6 + math.Random().nextDouble() * .4);
+    }
     _holes = n;
   }
 
@@ -131,6 +140,7 @@ class _ReceiptViewState extends State<ReceiptView>
   Future<void> _finish() async {
     _tearing = true;
     Haptics.medium();
+    Sounds.play(Sound.rip);
     final bill = _bill;
     if (bill == null) return;
     final undo = await _store.tearStub(bill);
@@ -180,6 +190,27 @@ class _ReceiptViewState extends State<ReceiptView>
       setState(() => _askedBank = true);
     } else {
       say(context, 'No UPI app answered on this device.');
+    }
+  }
+
+  Future<void> _attach(Bill bill) async {
+    try {
+      final p = await pickPhoto(camera: hasCamera);
+      if (p == null) return;
+      await _store.device.add(
+        Photo(
+          id: newId(),
+          flat: _store.flat.id,
+          width: p.width,
+          height: p.height,
+          bill: bill.id,
+        ),
+        p.bytes,
+      );
+    } on PhotoProblem catch (e) {
+      if (mounted) say(context, e.message);
+    } catch (_) {
+      if (mounted) say(context, 'There was no room on this device to keep that photo.');
     }
   }
 
@@ -246,6 +277,7 @@ class _ReceiptViewState extends State<ReceiptView>
             note: bill.title,
           );
     final net = _store.data.balances[_store.me] ?? 0;
+    final photo = _store.device.receiptFor(bill.id);
     const top = 34.0;
     final pin = Offset(width / 2 + 22, top + tear.sheet.pin.dy);
 
@@ -295,6 +327,16 @@ class _ReceiptViewState extends State<ReceiptView>
                                   },
                                   onVerticalDragEnd: (_) => tear.letGo(),
                                 ),
+                              ),
+                            ),
+                          if (photo != null)
+                            Positioned(
+                              right: 2,
+                              top: top + 6,
+                              child: _ClippedPhoto(
+                                photo: photo,
+                                room: Darkroom.of(_store.device),
+                                onTap: () => unawaited(lookAtPhoto(context, _store, photo)),
                               ),
                             ),
                         ],
@@ -364,6 +406,11 @@ class _ReceiptViewState extends State<ReceiptView>
                                   label: 'Stick the stub back on',
                                   onTap: () => unawaited(_stickBack()),
                                 ),
+                              if (photo == null)
+                                LinkButton(
+                                  label: 'Add a photo',
+                                  onTap: () => unawaited(_attach(bill)),
+                                ),
                               if (bill.cleared.isEmpty)
                                 LinkButton(
                                   label: 'Edit',
@@ -411,4 +458,80 @@ class _ReceiptViewState extends State<ReceiptView>
       'Receipt. ${t.title}, ${t.date}, ${t.payer}. '
       '${t.lines.map((l) => '${l.left} ${l.right}${l.ticked ? ', paid' : ''}').join('. ')}. '
       'Total ${t.total}. ${t.note} ${t.hasStub ? '${t.stubLabel} ${t.stubAmount}.' : ''}';
+}
+
+/// The paper receipt it came from, held on with a paper clip.
+class _ClippedPhoto extends StatelessWidget {
+  const _ClippedPhoto({required this.photo, required this.room, required this.onTap});
+  final Photo photo;
+  final Darkroom room;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+    angle: .06,
+    child: Press(
+      onTap: onTap,
+      label: 'Photo of the receipt',
+      hint: 'Look at it',
+      radius: 4,
+      child: SizedBox(
+        width: 76,
+        height: 98,
+        child: ListenableBuilder(
+          listenable: room,
+          builder: (context, _) => CustomPaint(painter: _ClipPainter(room[photo])),
+        ),
+      ),
+    ),
+  );
+}
+
+class _ClipPainter extends CustomPainter {
+  const _ClipPainter(this.image);
+  final ui.Image? image;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Rect.fromLTRB(0, 10, size.width, size.height);
+    canvas.drawRect(
+      r.translate(2, 4),
+      Paint()
+        ..color = const Color(0x59101440)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    canvas.drawRect(r, Paint()..color = Colors.white);
+    final hole = r.deflate(4);
+    canvas.drawRect(hole, Paint()..color = const Color(0xFFD5DAE6));
+    if (image case final image?) {
+      final from = Size(image.width.toDouble(), image.height.toDouble());
+      final fit = applyBoxFit(BoxFit.cover, from, hole.size);
+      canvas.drawImageRect(
+        image,
+        Alignment.center.inscribe(fit.source, Offset.zero & from),
+        hole,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    }
+    final wire = Path()
+      ..moveTo(20, 26)
+      ..lineTo(20, 7)
+      ..arcToPoint(const Offset(32, 7), radius: const Radius.circular(6))
+      ..lineTo(32, 32)
+      ..arcToPoint(const Offset(23.5, 32), radius: const Radius.circular(4.2))
+      ..lineTo(23.5, 12);
+    for (final (c, w) in const [(Color(0xFF59647A), 3.4), (Color(0xFFDCE3EA), 2.0)]) {
+      canvas.drawPath(
+        wire,
+        Paint()
+          ..color = c
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ClipPainter old) => old.image != image;
 }

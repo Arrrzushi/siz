@@ -24,6 +24,14 @@ enum Glyph {
   phone('M8 3L16 3Q18 3 18 5L18 19Q18 21 16 21L8 21Q6 21 6 19L6 5Q6 3 8 3ZM11 17.7L13 17.7'),
   bag('M5 9L19 9L17.8 20L6.2 20ZM9 12L9 7.5Q9 4 12 4Q15 4 15 7.5L15 12'),
   receipt('M6 3.5L8 5L10 3.5L12 5L14 3.5L16 5L18 3.5L18 20.5L16 19L14 20.5L12 19L10 20.5L8 19L6 20.5ZM9 9.5L15 9.5M9 13.5L15 13.5'),
+  alert('M12 4L21 20L3 20ZM12 10L12 14.4M12 17.3L12.1 17.3'),
+  camera('M4 8L8 8L9.6 5.4L14.4 5.4L16 8L20 8L20 19L4 19ZM15.4 13.2C15.4 15 13.9 16.6 12 16.6C10.1 16.6 8.6 15 8.6 13.2C8.6 11.3 10.1 9.8 12 9.8C13.9 9.8 15.4 11.3 15.4 13.2Z'),
+  photo('M4 5L20 5L20 19L4 19ZM4.5 17L9 12L12 15L15 11.5L19.5 16.5M9 8.8L9.1 8.8'),
+  note('M5 4L19 4L19 14L14 19L5 19ZM19 14L14 14L14 19M8.5 8.5L15.5 8.5M8.5 12L12 12'),
+  sticker('M12 3.5C16.7 3.5 20.5 7.3 20.5 12C20.5 12.6 20.4 13.2 20.3 13.8L13.8 20.3C13.2 20.4 12.6 20.5 12 20.5C7.3 20.5 3.5 16.7 3.5 12C3.5 7.3 7.3 3.5 12 3.5ZM20.3 13.8C16 13 13 16 13.8 20.3M9 10L9.1 10M14.5 10L14.6 10'),
+  share('M12 14L12 4M8 7.6L12 3.6L16 7.6M6.5 11L5 11L5 20.5L19 20.5L19 11L17.5 11'),
+  sound('M4.5 9.5L8 9.5L12.5 5.5L12.5 18.5L8 14.5L4.5 14.5ZM15.8 9.5Q17.4 12 15.8 14.5M18.6 7Q21.6 12 18.6 17'),
+  repeat('M5 11Q5 6.5 9.5 6.5L18 6.5M15 3.5L18 6.5L15 9.5M19 13Q19 17.5 14.5 17.5L6 17.5M9 14.5L6 17.5L9 20.5'),
   undo('M9 6L4.5 10.5L9 15M5 10.5L14 10.5Q19.5 10.5 19.5 15Q19.5 19 15 19L11 19');
 
   const Glyph(this.d);
@@ -47,20 +55,24 @@ class _GlyphPainter extends CustomPainter {
   final Color color;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 24);
-    canvas.drawPath(
-      svgPath(glyph.d),
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.1
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-  }
+  void paint(Canvas canvas, Size size) => paintGlyph(canvas, glyph, size.width, color);
 
   @override
   bool shouldRepaint(_GlyphPainter old) =>
       old.glyph != glyph || old.color != color;
+}
+
+void paintGlyph(Canvas canvas, Glyph glyph, double size, Color color) {
+  canvas.save();
+  canvas.scale(size / 24);
+  canvas.drawPath(
+    svgPath(glyph.d),
+    Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.1
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round,
+  );
+  canvas.restore();
 }
